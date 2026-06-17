@@ -18,6 +18,10 @@ from explanation_engine import (
     WhyThisMatters, HealthAdvisorMessage,
     build_why_this_matters, generate_health_advisor_message,
 )
+from workout_bridge_service import (
+    compute_workout_bridge, get_scheduled_workout_for_day,
+    AdaptiveWorkoutBridgeResult,
+)
 
 WORKOUTS_PATH = os.path.join(os.path.dirname(__file__), "rag", "mock_workouts.json")
 
@@ -161,6 +165,8 @@ class DailyDecisionResponse(BaseModel):
     personalization_note: Optional[str] = None
     # ── Preference Engine ──────────────
     preference_note: Optional[str] = None
+    # ── Adaptive Workout Bridge ─────────
+    workout_bridge: Optional[dict] = None
 
 
 # ── Cycle Phase Workout Preferences ──────────────────────────────
@@ -493,6 +499,33 @@ def generate_daily_decision(
             except Exception as e:
                 print(f"[daily_decision] Risk score computation failed (non-critical): {e}")
 
+    # ── 11. Adaptive Workout Bridge ───────────────────────────────────────────
+    workout_bridge_out: Optional[dict] = None
+    try:
+        from datetime import date as _date_cls
+        if request.daily_context.date:
+            day_name = _date_cls.fromisoformat(request.daily_context.date).strftime("%A").lower()
+        else:
+            day_name = datetime.now(timezone.utc).strftime("%A").lower()
+
+        scheduled = get_scheduled_workout_for_day(day_name)
+        bridge = compute_workout_bridge(
+            scheduled_workout=scheduled,
+            daily_workout_type=workout_data.get("workout_type", "strength"),
+            daily_workout_name=workout_data.get("name", ""),
+            daily_workout_intensity=workout_data.get("intensity", "moderate"),
+            daily_workout_duration=workout_data.get("total_duration_minutes", workout_data["duration_min"]),
+            recovery_score=health_context.recovery_score,
+            stress_level=request.daily_context.stress_level,
+            sleep_hours=request.daily_context.sleep_hours,
+            pain_areas=request.user_profile.pain_areas or [],
+            available_window_minutes=request.daily_context.available_training_window_minutes,
+            day_type=effective_day_type,
+        )
+        workout_bridge_out = bridge.model_dump() if bridge else None
+    except Exception as e:
+        print(f"[daily_decision] Workout bridge computation failed (non-critical): {e}")
+
     return DailyDecisionResponse(
         day_type=effective_day_type,
         explanation=explanation,
@@ -520,4 +553,5 @@ def generate_daily_decision(
         occupational_health_risk_score=risk_score_out,
         personalization_note=None,  # populated by main.py after learning profile lookup
         preference_note=None,       # populated by main.py after preference profile lookup
+        workout_bridge=workout_bridge_out,
     )

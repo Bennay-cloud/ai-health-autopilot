@@ -2202,6 +2202,158 @@ function WeeklySnapshot({ planText, pdfLink, profile }) {
   );
 }
 
+// ── German Localization — Adaptive Workout Bridge ─────────────────────────────
+
+const BRIDGE_COPY = {
+  header:          'Wochenplan vs. heutiger Zustand',
+  adapted_banner:  'Die KI hat dein geplantes Training angepasst \u2014 nicht gestrichen.',
+  on_track_banner: 'Passt zu deinem heutigen Zustand',
+  adapted_because: 'Angepasst wegen',
+  scheduled_lbl:   'Geplantes Training',
+  adaptive_lbl:    'Autopilot-Vorschlag',
+  match_lbl:       'Match',
+  preserved_goal:  'Beibehaltenes Ziel',
+  modified_method: 'Angepasste Methode',
+  show_why:        'Begr\u00fcndung anzeigen \u25be',
+  hide_why:        'Begr\u00fcndung ausblenden \u25b4',
+  slot_tooltip:    'Die Einheit wurde an deinen Tageszustand angepasst und z\u00e4hlt weiterhin f\u00fcr deinen Wochenfortschritt.',
+  slot_status: {
+    SCHEDULED:             { label: 'Geplant',            cls: 'bridge-slot--scheduled'  },
+    COMPLETED_AS_PLANNED:  { label: 'Abgeschlossen',      cls: 'bridge-slot--completed'  },
+    ADAPTED_AND_COMPLETED: { label: '\u2713 Angepasst erledigt', cls: 'bridge-slot--adapted'   },
+    SKIPPED:               { label: '\u00dcbersprungen',   cls: 'bridge-slot--skipped'    },
+    RESCHEDULED:           { label: 'Verschoben',         cls: 'bridge-slot--rescheduled'},
+  },
+};
+
+function _bridgeBarCls(score) {
+  if (score >= 70) return 'bridge-bar--high';
+  if (score >= 40) return 'bridge-bar--mid';
+  return 'bridge-bar--low';
+}
+
+function AdaptiveWorkoutBridgeCard({ bridge }) {
+  const [explOpen, setExplOpen] = useState(false);
+
+  if (!bridge) return null;
+
+  const {
+    scheduled_workout,
+    daily_workout_name,
+    scheduled_match_score,
+    adaptive_match_score,
+    adaptation_triggered,
+    adaptation_reasons,
+    preserved_goal,
+    modified_method,
+    bridge_explanation,
+    weekly_slot_status,
+  } = bridge;
+
+  const slotInfo = BRIDGE_COPY.slot_status[weekly_slot_status] || BRIDGE_COPY.slot_status.SCHEDULED;
+
+  return (
+    <div className={`bridge-card ${adaptation_triggered ? 'bridge-card--adapted' : 'bridge-card--ok'}`}>
+
+      {/* Header row */}
+      <div className="bridge-header">
+        <span className="bridge-eyebrow">{BRIDGE_COPY.header}</span>
+        <span
+          className={`bridge-slot-badge ${slotInfo.cls}`}
+          title={weekly_slot_status === 'ADAPTED_AND_COMPLETED' ? BRIDGE_COPY.slot_tooltip : undefined}
+        >
+          {slotInfo.label}
+        </span>
+      </div>
+
+      {/* Context banner */}
+      <div className={`bridge-banner ${adaptation_triggered ? 'bridge-banner--adapted' : 'bridge-banner--ok'}`}>
+        <span className="bridge-banner-icon">{adaptation_triggered ? '\uD83D\uDD04' : '\u2713'}</span>
+        <span>{adaptation_triggered ? BRIDGE_COPY.adapted_banner : BRIDGE_COPY.on_track_banner}</span>
+      </div>
+
+      {/* Adaptation reasons chips */}
+      {adaptation_triggered && adaptation_reasons.length > 0 && (
+        <div className="bridge-reasons">
+          <span className="bridge-reasons-prefix">{BRIDGE_COPY.adapted_because}:</span>
+          {adaptation_reasons.map((r, i) => (
+            <span key={i} className="bridge-reason-chip">{r}</span>
+          ))}
+        </div>
+      )}
+
+      {/* Match score visual comparison */}
+      <div className="bridge-scores">
+        {/* Scheduled workout row */}
+        <div className="bridge-score-row">
+          <div className="bridge-score-meta">
+            <span className="bridge-score-type">{BRIDGE_COPY.scheduled_lbl}</span>
+            <span className="bridge-score-name">{scheduled_workout?.title}</span>
+          </div>
+          <div className="bridge-bar-track">
+            <div
+              className={`bridge-bar ${_bridgeBarCls(scheduled_match_score)}`}
+              style={{ width: `${scheduled_match_score}%` }}
+            />
+          </div>
+          <span className={`bridge-score-pct ${_bridgeBarCls(scheduled_match_score)}`}>
+            {scheduled_match_score}%
+          </span>
+        </div>
+
+        <div className="bridge-vs-divider">vs.</div>
+
+        {/* Adaptive workout row */}
+        <div className="bridge-score-row bridge-score-row--adaptive">
+          <div className="bridge-score-meta">
+            <span className="bridge-score-type">{BRIDGE_COPY.adaptive_lbl}</span>
+            <span className="bridge-score-name">{daily_workout_name}</span>
+          </div>
+          <div className="bridge-bar-track">
+            <div
+              className={`bridge-bar ${_bridgeBarCls(adaptive_match_score)}`}
+              style={{ width: `${adaptive_match_score}%` }}
+            />
+          </div>
+          <span className={`bridge-score-pct ${_bridgeBarCls(adaptive_match_score)}`}>
+            {adaptive_match_score}%
+          </span>
+        </div>
+      </div>
+
+      {/* Preserved goal + modified method */}
+      {adaptation_triggered && (
+        <div className="bridge-goal-grid">
+          <div className="bridge-goal-cell">
+            <div className="bridge-goal-label">{BRIDGE_COPY.preserved_goal}</div>
+            <div className="bridge-goal-value">{preserved_goal}</div>
+          </div>
+          <div className="bridge-goal-cell">
+            <div className="bridge-goal-label">{BRIDGE_COPY.modified_method}</div>
+            <div className="bridge-goal-value">{modified_method}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Expandable explanation */}
+      {adaptation_triggered && bridge_explanation && (
+        <div className="bridge-expl-section">
+          <button className="bridge-expl-btn" onClick={() => setExplOpen(o => !o)}>
+            {explOpen ? BRIDGE_COPY.hide_why : BRIDGE_COPY.show_why}
+          </button>
+          {explOpen && (
+            <div className="bridge-expl-body">
+              {bridge_explanation.split('\n\n').map((para, i) => (
+                <p key={i}>{para}</p>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AIWorkoutCard({ workout, breakdown, scheduleTime, token, dr }) {
   const [sessionActive, setSessionActive] = useState(false);
   const [expanded,      setExpanded]      = useState(false);
@@ -3512,6 +3664,7 @@ export default function App() {
                       {/* Workout */}
                       {dr.selected_workout && (
                         <>
+                          <AdaptiveWorkoutBridgeCard bridge={dr.workout_bridge} />
                           <AIWorkoutCard
                             workout={dr.selected_workout}
                             breakdown={dr.workout_duration_breakdown}
