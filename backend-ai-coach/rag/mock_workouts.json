@@ -835,5 +835,681 @@
         "common_mistakes": "Hunching forward — stand tall so the shoulders can roll through a full range."
       }
     ]
+  },
+  {
+    "id": "WO-ADAPT-01",
+    "name": "Shoulder-Safe Upper Body Activation",
+    "day_type": "normal",
+    "level": "Fortgeschrittene",
+    "workout_type": "light_strength",
+    "duration_min": 25,
+    "total_duration_minutes": 25,
+    "warmup_minutes": 4,
+    "main_training_minutes": 18,
+    "cooldown_minutes": 3,
+    "intensity": "low",
+    "intensity_level": 2,
+    "adaptation_tier": "ACTIVATION_TECHNIQUE",
+    "goal_tags": ["upper_body_push", "upper_body_full"],
+    "avoid_if_pain_areas": ["wrist"],
+    "description": "Shoulder-joint-safe activation focusing on the push pattern without overhead or pressing load.",
+    "exercises": [
+      {
+        "exercise_name": "Band Pull-Aparts",
+        "sets": 3,
+        "reps_or_duration": "15 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-01/band-pull-aparts",
+        "instructions": "Hold a resistance band at shoulder height with arms extended, pull apart to a T position squeezing the rear delts, return with control.",
+        "common_mistakes": "Shrugging the traps — keep shoulders depressed throughout the movement."
+      },
+      {
+        "exercise_name": "Serratus Wall Slides",
+        "sets": 3,
+        "reps_or_duration": "10 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-01/serratus-wall-slides",
+        "instructions": "Stand facing a wall, forearms in contact, slide arms upward while protracting the shoulder blades. Feel the serratus activate.",
+        "common_mistakes": "Losing contact between forearms and wall — maintain light pressure throughout."
+      },
+      {
+        "exercise_name": "Cable Tricep Pushdown (Neutral Grip)",
+        "sets": 3,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-01/cable-tricep-pushdown",
+        "instructions": "Use a rope or neutral-grip bar, elbows pinned to ribs, extend forearms down fully and squeeze triceps at the bottom.",
+        "common_mistakes": "Letting elbows flare out — keep them fixed to your sides for tricep isolation."
+      },
+      {
+        "exercise_name": "Incline DB Curl (Light)",
+        "sets": 3,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-01/incline-db-curl",
+        "instructions": "Sit on a 45° incline bench, arms hanging behind the torso, curl slowly through full range with a 2-second squeeze at the top.",
+        "common_mistakes": "Swinging the torso — keep your back flat against the pad at all times."
+      },
+      {
+        "exercise_name": "Pallof Press",
+        "sets": 3,
+        "reps_or_duration": "10 reps each side",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-01/pallof-press",
+        "instructions": "Stand side-on to a cable, hold handle at chest height, press straight out and resist rotation, hold 2s, return.",
+        "common_mistakes": "Rotating toward the cable — the entire goal is anti-rotation core stability."
+      }
+    ]
+  },
+  {
+    "id": "WO-ADAPT-02",
+    "name": "Light Pull Technique Session",
+    "day_type": "normal",
+    "level": "Fortgeschrittene",
+    "workout_type": "light_strength",
+    "duration_min": 30,
+    "total_duration_minutes": 30,
+    "warmup_minutes": 5,
+    "main_training_minutes": 21,
+    "cooldown_minutes": 4,
+    "intensity": "low",
+    "intensity_level": 2,
+    "adaptation_tier": "DELOAD_SAME_GOAL",
+    "goal_tags": ["upper_body_pull", "back", "biceps"],
+    "avoid_if_pain_areas": ["wrist"],
+    "description": "Light pulling session maintaining back and bicep stimulus at reduced intensity for recovery days.",
+    "exercises": [
+      {
+        "exercise_name": "Lat Pulldown (Light)",
+        "sets": 4,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-02/lat-pulldown-light",
+        "instructions": "Use 50-60% of your normal weight. Lean back slightly, pull bar to upper chest leading with elbows, full arm extension on return.",
+        "common_mistakes": "Using momentum — slow, controlled tempo is the goal of this session."
+      },
+      {
+        "exercise_name": "Seated Cable Row (Light)",
+        "sets": 4,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-02/seated-cable-row-light",
+        "instructions": "Neutral grip, pull to navel with elbows close, squeeze shoulder blades at the top, extend fully with control.",
+        "common_mistakes": "Leaning back excessively — keep a slight fixed lean and drive the movement from the back."
+      },
+      {
+        "exercise_name": "Face Pulls",
+        "sets": 3,
+        "reps_or_duration": "15 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-02/face-pulls",
+        "instructions": "Cable at face height, pull rope to nose with elbows high, externally rotate at the top to target rear delts and rotator cuff.",
+        "common_mistakes": "Pulling too heavy — use a weight that allows full external rotation at the top."
+      },
+      {
+        "exercise_name": "Band Pull-Apart",
+        "sets": 3,
+        "reps_or_duration": "15 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-02/band-pull-apart",
+        "instructions": "Arms straight at shoulder height, pull band apart to a T, squeeze rear delts, return slowly.",
+        "common_mistakes": "Bending the elbows to make it easier — keep arms straight to isolate the target muscles."
+      },
+      {
+        "exercise_name": "DB Bicep Curl (Light)",
+        "sets": 3,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-02/db-bicep-curl-light",
+        "instructions": "Standing, elbows fixed at sides, curl with supination, squeeze at the top, 3-second eccentric lowering.",
+        "common_mistakes": "Rushing the lowering phase — the slow eccentric is the most valuable part of this deload session."
+      }
+    ]
+  },
+  {
+    "id": "WO-ADAPT-03",
+    "name": "Push Pattern Control Circuit",
+    "day_type": "normal",
+    "level": "Einsteiger",
+    "workout_type": "light_strength",
+    "duration_min": 20,
+    "total_duration_minutes": 20,
+    "warmup_minutes": 3,
+    "main_training_minutes": 14,
+    "cooldown_minutes": 3,
+    "intensity": "low",
+    "intensity_level": 2,
+    "adaptation_tier": "ACTIVATION_TECHNIQUE",
+    "goal_tags": ["upper_body_push"],
+    "avoid_if_pain_areas": ["shoulder", "wrist"],
+    "description": "Bodyweight push pattern focusing on movement quality and tricep activation — no joint stress.",
+    "exercises": [
+      {
+        "exercise_name": "Push-up Negative (3s Down)",
+        "sets": 3,
+        "reps_or_duration": "8 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-03/push-up-negative",
+        "instructions": "Start at top of push-up position, lower your chest to the floor over 3 full seconds, then reset. Focus purely on the eccentric.",
+        "common_mistakes": "Dropping too fast — count 3 seconds aloud to ensure a true slow eccentric."
+      },
+      {
+        "exercise_name": "Pike Push-up",
+        "sets": 3,
+        "reps_or_duration": "10 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-03/pike-push-up",
+        "instructions": "Form an inverted V with your body, lower your head toward the floor bending elbows, press back to start. Targets anterior deltoid.",
+        "common_mistakes": "Letting the hips drop — maintain the pike position throughout."
+      },
+      {
+        "exercise_name": "Bench Tricep Dip (Bodyweight)",
+        "sets": 3,
+        "reps_or_duration": "10 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-03/bench-tricep-dip",
+        "instructions": "Hands on a bench behind you, feet flat, lower until elbows reach 90°, press through palms to lockout.",
+        "common_mistakes": "Letting the elbows flare wide — keep them tracking directly behind you."
+      },
+      {
+        "exercise_name": "Plank Shoulder Tap",
+        "sets": 3,
+        "reps_or_duration": "12 reps each side",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-03/plank-shoulder-tap",
+        "instructions": "In a high plank, lift one hand to tap the opposite shoulder while keeping hips completely still. Alternate sides.",
+        "common_mistakes": "Rotating the hips to compensate — keep feet slightly wider than normal for a stable base."
+      },
+      {
+        "exercise_name": "Dead Bug",
+        "sets": 3,
+        "reps_or_duration": "10 reps each side",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-03/dead-bug",
+        "instructions": "Lie on back, arms straight up, knees at 90°. Extend opposite arm and leg toward floor while keeping lower back pressed down.",
+        "common_mistakes": "Losing lumbar contact with the floor — if lower back lifts, reduce range of motion."
+      }
+    ]
+  },
+  {
+    "id": "WO-ADAPT-04",
+    "name": "Glute Activation + Hip Stability",
+    "day_type": "normal",
+    "level": "Einsteiger",
+    "workout_type": "light_strength",
+    "duration_min": 25,
+    "total_duration_minutes": 25,
+    "warmup_minutes": 4,
+    "main_training_minutes": 18,
+    "cooldown_minutes": 3,
+    "intensity": "low",
+    "intensity_level": 2,
+    "adaptation_tier": "ACTIVATION_TECHNIQUE",
+    "goal_tags": ["lower_body", "glutes", "hip"],
+    "avoid_if_pain_areas": [],
+    "description": "Floor-based glute and hip activation — zero axial load, safe for all lower-body pain conditions.",
+    "exercises": [
+      {
+        "exercise_name": "Glute Bridge",
+        "sets": 4,
+        "reps_or_duration": "15 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-04/glute-bridge",
+        "instructions": "Lie on back, feet flat, push through heels to drive hips toward ceiling. Squeeze glutes hard at the top for 2 seconds.",
+        "common_mistakes": "Hyperextending the lower back — squeeze glutes, don't push through the lumbar spine."
+      },
+      {
+        "exercise_name": "Clamshells",
+        "sets": 3,
+        "reps_or_duration": "15 reps each side",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-04/clamshells",
+        "instructions": "Lie on your side, hips stacked, knees bent at 90°. Rotate the top knee open like a clamshell while keeping feet together.",
+        "common_mistakes": "Rolling the pelvis back to increase range — the movement comes from hip external rotation only."
+      },
+      {
+        "exercise_name": "Lateral Band Walk",
+        "sets": 3,
+        "reps_or_duration": "12 steps each direction",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-04/lateral-band-walk",
+        "instructions": "Place a resistance band around ankles, slight squat position, step laterally maintaining tension throughout.",
+        "common_mistakes": "Letting the band go slack between steps — keep constant tension on the glute medius."
+      },
+      {
+        "exercise_name": "Single-Leg Hip Thrust (Bodyweight)",
+        "sets": 3,
+        "reps_or_duration": "10 reps each leg",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-04/single-leg-hip-thrust",
+        "instructions": "Shoulders on bench, one foot flat, drive through that heel to lift hips, extend the free leg straight. Hold 1 second at top.",
+        "common_mistakes": "Letting the non-working hip drop — keep both hips level at the top position."
+      },
+      {
+        "exercise_name": "Hip Circle (Standing)",
+        "sets": 2,
+        "reps_or_duration": "10 reps each direction",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-04/hip-circle",
+        "instructions": "Stand on one leg, draw slow large circles with the raised knee in both directions. Improves hip joint mobility and stability.",
+        "common_mistakes": "Restricting the circle size — aim for the largest comfortable range of motion."
+      }
+    ]
+  },
+  {
+    "id": "WO-ADAPT-05",
+    "name": "Lower Body Technique Flow",
+    "day_type": "normal",
+    "level": "Fortgeschrittene",
+    "workout_type": "light_strength",
+    "duration_min": 30,
+    "total_duration_minutes": 30,
+    "warmup_minutes": 5,
+    "main_training_minutes": 21,
+    "cooldown_minutes": 4,
+    "intensity": "low",
+    "intensity_level": 2,
+    "adaptation_tier": "DELOAD_SAME_GOAL",
+    "goal_tags": ["lower_body", "quads", "hamstrings", "glutes"],
+    "avoid_if_pain_areas": ["knee"],
+    "description": "Technique-focused lower body deload — maintains quad, hamstring, and glute stimulus at reduced joint load.",
+    "exercises": [
+      {
+        "exercise_name": "Goblet Squat (Light)",
+        "sets": 4,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-05/goblet-squat-light",
+        "instructions": "Hold a light dumbbell at chest, squat deep focusing on vertical torso and heel drive. Tempo: 3 seconds down, 1 up.",
+        "common_mistakes": "Chest caving forward — keep the dumbbell high and chest proud throughout."
+      },
+      {
+        "exercise_name": "Romanian Deadlift (Light)",
+        "sets": 4,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-05/romanian-deadlift-light",
+        "instructions": "Hinge at hips with soft knees, bar/dumbbells track along thighs to mid-shin, feel hamstring stretch, drive hips forward.",
+        "common_mistakes": "Rounding the lower back — maintain a long neutral spine before descending."
+      },
+      {
+        "exercise_name": "Glute Bridge",
+        "sets": 3,
+        "reps_or_duration": "15 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-05/glute-bridge",
+        "instructions": "Feet flat, push through heels, squeeze glutes at the top for 2 seconds before lowering with control.",
+        "common_mistakes": "Using lower back extension instead of glute contraction — focus on squeezing from the glutes."
+      },
+      {
+        "exercise_name": "Leg Curl (Light Machine)",
+        "sets": 3,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-05/leg-curl-light",
+        "instructions": "Prone on the machine, curl heels toward glutes through full range, 3-second eccentric on return.",
+        "common_mistakes": "Lifting hips off the pad — keep them grounded to isolate the hamstrings."
+      },
+      {
+        "exercise_name": "Calf Raise",
+        "sets": 3,
+        "reps_or_duration": "20 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-05/calf-raise",
+        "instructions": "Stand on edge of step, rise onto balls of feet, hold 1 second at top, lower through full range of motion.",
+        "common_mistakes": "Bouncing at the bottom — pause briefly to eliminate elastic energy and increase time under tension."
+      }
+    ]
+  },
+  {
+    "id": "WO-ADAPT-06",
+    "name": "Knee-Friendly Strength Circuit",
+    "day_type": "normal",
+    "level": "Fortgeschrittene",
+    "workout_type": "light_strength",
+    "duration_min": 30,
+    "total_duration_minutes": 30,
+    "warmup_minutes": 5,
+    "main_training_minutes": 21,
+    "cooldown_minutes": 4,
+    "intensity": "low",
+    "intensity_level": 2,
+    "adaptation_tier": "DELOAD_SAME_GOAL",
+    "goal_tags": ["lower_body", "glutes", "hamstrings"],
+    "avoid_if_pain_areas": [],
+    "description": "Hip-hinge dominant lower body circuit that minimises knee flexion load — ideal for knee-pain days.",
+    "exercises": [
+      {
+        "exercise_name": "Hip Thrust (Light)",
+        "sets": 4,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-06/hip-thrust-light",
+        "instructions": "Shoulders on bench, moderate load, drive hips to full extension squeezing glutes, lower with control.",
+        "common_mistakes": "Hyperextending the lumbar spine at the top — stop at neutral hip extension."
+      },
+      {
+        "exercise_name": "Romanian Deadlift",
+        "sets": 4,
+        "reps_or_duration": "10 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-06/romanian-deadlift",
+        "instructions": "Hip hinge, soft knees fixed, lower bar along thighs until strong hamstring stretch, drive hips forward to stand.",
+        "common_mistakes": "Letting the knees bend progressively as you lower — keep them at a fixed, soft angle."
+      },
+      {
+        "exercise_name": "Glute Bridge (Weighted)",
+        "sets": 3,
+        "reps_or_duration": "15 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-06/glute-bridge-weighted",
+        "instructions": "Place a dumbbell or plate on your hips, drive up and hold the top position for 2 seconds each rep.",
+        "common_mistakes": "Letting the weight slide during the movement — brace core and keep the plate stable."
+      },
+      {
+        "exercise_name": "Lying Leg Curl",
+        "sets": 3,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-06/lying-leg-curl",
+        "instructions": "Prone on machine, curl heels to glutes through full range, lower slowly with a 3-second negative.",
+        "common_mistakes": "Letting hips peel off the pad — keep them pressed down for full hamstring isolation."
+      },
+      {
+        "exercise_name": "Good Morning (Light)",
+        "sets": 3,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-06/good-morning",
+        "instructions": "Bar on upper back, soft knees, hinge forward until torso is near parallel, drive hips forward to stand. Pure hip hinge.",
+        "common_mistakes": "Bending the knees into a squat pattern — this is a hinge, keep knee angle constant."
+      }
+    ]
+  },
+  {
+    "id": "WO-ADAPT-07",
+    "name": "20-Min Strength Maintenance Circuit",
+    "day_type": "normal",
+    "level": "Einsteiger",
+    "workout_type": "light_strength",
+    "duration_min": 20,
+    "total_duration_minutes": 20,
+    "warmup_minutes": 3,
+    "main_training_minutes": 14,
+    "cooldown_minutes": 3,
+    "intensity": "low",
+    "intensity_level": 2,
+    "adaptation_tier": "DELOAD_SAME_GOAL",
+    "goal_tags": ["full_body"],
+    "avoid_if_pain_areas": [],
+    "description": "Compact 20-minute full-body stimulus for time-constrained days — maintains progress without overreaching.",
+    "exercises": [
+      {
+        "exercise_name": "Goblet Squat",
+        "sets": 3,
+        "reps_or_duration": "10 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-07/goblet-squat",
+        "instructions": "Hold a light dumbbell at chest, squat deep, drive through heels. Move with purpose — quality over speed.",
+        "common_mistakes": "Chest dropping forward — keep the dumbbell high and torso vertical."
+      },
+      {
+        "exercise_name": "Push-up",
+        "sets": 3,
+        "reps_or_duration": "10 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-07/push-up",
+        "instructions": "Hands slightly wider than shoulders, lower chest to floor with elbows at 45°, press to full extension.",
+        "common_mistakes": "Sagging hips — keep body in a rigid line from head to heels."
+      },
+      {
+        "exercise_name": "Dumbbell Row",
+        "sets": 3,
+        "reps_or_duration": "10 reps each arm",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-07/dumbbell-row",
+        "instructions": "Hinge forward, brace core, row dumbbell to hip with elbow close to body. Keep hips square.",
+        "common_mistakes": "Rotating to pull heavier — use a weight you can lift without twisting."
+      },
+      {
+        "exercise_name": "Romanian Deadlift",
+        "sets": 3,
+        "reps_or_duration": "10 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-07/romanian-deadlift",
+        "instructions": "Hip hinge with soft knees, lower dumbbells along thighs until hamstring stretch, drive hips forward.",
+        "common_mistakes": "Bending knees too much — keep a fixed, soft angle and let the hips do the work."
+      },
+      {
+        "exercise_name": "Plank",
+        "sets": 3,
+        "reps_or_duration": "30 seconds",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-07/plank",
+        "instructions": "Forearms flat, maintain a rigid line from head to heels, breathe steadily. Each second counts.",
+        "common_mistakes": "Hips too high or too low — a flat back is the entire goal."
+      }
+    ]
+  },
+  {
+    "id": "WO-ADAPT-08",
+    "name": "25-Min Upper Body Strength Primer",
+    "day_type": "normal",
+    "level": "Fortgeschrittene",
+    "workout_type": "light_strength",
+    "duration_min": 25,
+    "total_duration_minutes": 25,
+    "warmup_minutes": 4,
+    "main_training_minutes": 17,
+    "cooldown_minutes": 4,
+    "intensity": "low",
+    "intensity_level": 2,
+    "adaptation_tier": "DELOAD_SAME_GOAL",
+    "goal_tags": ["upper_body_push", "upper_body_pull", "upper_body_full"],
+    "avoid_if_pain_areas": ["wrist"],
+    "description": "Compact push-pull primer for time-constrained upper body days — maintains hypertrophy stimulus in 25 minutes.",
+    "exercises": [
+      {
+        "exercise_name": "DB Bench Press (Light)",
+        "sets": 3,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-08/db-bench-press-light",
+        "instructions": "Use 60% of normal weight, full range of motion, 3-second eccentric. Squeeze chest at top.",
+        "common_mistakes": "Rushing the concentric — controlled tempo produces better stimulus at lighter loads."
+      },
+      {
+        "exercise_name": "Lat Pulldown (Light)",
+        "sets": 3,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-08/lat-pulldown-light",
+        "instructions": "Pull to upper chest, elbows leading, full extension on return. Focus on lat engagement over weight.",
+        "common_mistakes": "Pulling behind the neck — always pull to the front to protect the cervical spine."
+      },
+      {
+        "exercise_name": "DB Shoulder Press (Light)",
+        "sets": 3,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-08/db-shoulder-press-light",
+        "instructions": "Seated or standing, press dumbbells from ear level to overhead, don't lock out, keep tension on deltoids.",
+        "common_mistakes": "Leaning back excessively — brace the core and keep a neutral spine."
+      },
+      {
+        "exercise_name": "Cable Row (Light)",
+        "sets": 3,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-08/cable-row-light",
+        "instructions": "Neutral grip, pull to navel, squeeze shoulder blades, return with full arm extension and a slight forward lean.",
+        "common_mistakes": "Leaning back to initiate — use only your back and arms, keep torso angle fixed."
+      },
+      {
+        "exercise_name": "Tricep Pushdown",
+        "sets": 3,
+        "reps_or_duration": "15 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-08/tricep-pushdown",
+        "instructions": "Rope or bar attachment, elbows fixed to ribs, extend forearms to full lockout, squeeze triceps, return slowly.",
+        "common_mistakes": "Allowing elbows to travel forward during the push — keep them pinned to your sides."
+      }
+    ]
+  },
+  {
+    "id": "WO-ADAPT-09",
+    "name": "25-Min Lower Body Strength Primer",
+    "day_type": "normal",
+    "level": "Fortgeschrittene",
+    "workout_type": "light_strength",
+    "duration_min": 25,
+    "total_duration_minutes": 25,
+    "warmup_minutes": 4,
+    "main_training_minutes": 17,
+    "cooldown_minutes": 4,
+    "intensity": "low",
+    "intensity_level": 2,
+    "adaptation_tier": "DELOAD_SAME_GOAL",
+    "goal_tags": ["lower_body", "quads", "hamstrings", "glutes"],
+    "avoid_if_pain_areas": [],
+    "description": "Compact lower body primer for time-constrained days — covers quads, hamstrings, and glutes in 25 minutes.",
+    "exercises": [
+      {
+        "exercise_name": "Goblet Squat",
+        "sets": 3,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-09/goblet-squat",
+        "instructions": "Dumbbell at chest, squat below parallel, drive through the whole foot. Full range, controlled tempo.",
+        "common_mistakes": "Partial range squats — work through a full range to maximise quad and glute stimulus."
+      },
+      {
+        "exercise_name": "Romanian Deadlift",
+        "sets": 3,
+        "reps_or_duration": "12 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-09/romanian-deadlift",
+        "instructions": "Hip hinge to mid-shin, feel the hamstring stretch, drive hips forward deliberately at the top.",
+        "common_mistakes": "Squatting the weight down — keep knees at a fixed soft angle throughout."
+      },
+      {
+        "exercise_name": "Glute Bridge",
+        "sets": 3,
+        "reps_or_duration": "15 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-09/glute-bridge",
+        "instructions": "Feet flat, drive through heels, full hip extension with 2-second hold at top before lowering.",
+        "common_mistakes": "Pushing through the toes — heel drive ensures glute activation dominates."
+      },
+      {
+        "exercise_name": "Leg Extension (Light)",
+        "sets": 3,
+        "reps_or_duration": "15 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-09/leg-extension-light",
+        "instructions": "Light load, full extension with 1-second hold at top. Focus on the VMO (inner quad) with toes slightly pointed out.",
+        "common_mistakes": "Using momentum — slow, controlled reps with a peak contraction pause."
+      },
+      {
+        "exercise_name": "Calf Raise",
+        "sets": 3,
+        "reps_or_duration": "20 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-09/calf-raise",
+        "instructions": "Full range of motion — complete dorsiflexion at the bottom, full plantarflexion with 1-second hold at top.",
+        "common_mistakes": "Short range of motion — both the bottom stretch and top squeeze are essential."
+      }
+    ]
+  },
+  {
+    "id": "WO-ADAPT-10",
+    "name": "Mobility + Activation Upper Body",
+    "day_type": "recovery",
+    "level": "Einsteiger",
+    "workout_type": "mobility",
+    "duration_min": 20,
+    "total_duration_minutes": 20,
+    "warmup_minutes": 2,
+    "main_training_minutes": 15,
+    "cooldown_minutes": 3,
+    "intensity": "low",
+    "intensity_level": 1,
+    "adaptation_tier": "RECOVERY_CROSSOVER",
+    "goal_tags": ["upper_body_push", "upper_body_pull", "upper_body_full"],
+    "avoid_if_pain_areas": [],
+    "description": "Upper body mobility and activation crossover — maintains blood flow and movement quality without load.",
+    "exercises": [
+      {
+        "exercise_name": "Chest Opener Stretch",
+        "sets": 3,
+        "reps_or_duration": "30 seconds",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-10/chest-opener",
+        "instructions": "Stand in a doorway or clasp hands behind back, gently open chest forward, hold and breathe deeply.",
+        "common_mistakes": "Arching the lower back — keep the core slightly braced and the movement from the thoracic spine."
+      },
+      {
+        "exercise_name": "Doorway Pec Stretch",
+        "sets": 2,
+        "reps_or_duration": "45 seconds each side",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-10/doorway-pec-stretch",
+        "instructions": "Forearm against doorframe at 90°, step through the door until you feel a chest and anterior shoulder stretch.",
+        "common_mistakes": "Forcing the stretch too aggressively — this should be gentle tension, not pain."
+      },
+      {
+        "exercise_name": "Band Pull-Apart (Light)",
+        "sets": 3,
+        "reps_or_duration": "15 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-10/band-pull-apart",
+        "instructions": "Very light band, arms extended at shoulder height, pull apart to a T focusing on rear delt contraction.",
+        "common_mistakes": "Using too strong a band and compensating with shrugging — the movement should feel easy and targeted."
+      },
+      {
+        "exercise_name": "Shoulder CARs (Controlled Articular Rotations)",
+        "sets": 2,
+        "reps_or_duration": "5 reps each shoulder each direction",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-10/shoulder-cars",
+        "instructions": "Slowly rotate your arm through the largest pain-free circular range possible. Keep the rest of the body still.",
+        "common_mistakes": "Moving too fast — these should be slow, deliberate rotations that explore the joint's full range."
+      },
+      {
+        "exercise_name": "Thoracic Rotation",
+        "sets": 2,
+        "reps_or_duration": "10 reps each side",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-10/thoracic-rotation",
+        "instructions": "Sit or kneel, hands behind head, rotate upper back only without moving the lower body.",
+        "common_mistakes": "Rotating from the lower back — the movement comes from the thoracic spine only."
+      },
+      {
+        "exercise_name": "Wall Angels",
+        "sets": 3,
+        "reps_or_duration": "10 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-10/wall-angels",
+        "instructions": "Back flat against wall, arms in W position, slide slowly to Y and back while keeping contact with the wall.",
+        "common_mistakes": "Losing wall contact with the lower back or arms — if you can't maintain contact, reduce range."
+      }
+    ]
+  },
+  {
+    "id": "WO-ADAPT-11",
+    "name": "Mobility + Activation Lower Body",
+    "day_type": "recovery",
+    "level": "Einsteiger",
+    "workout_type": "mobility",
+    "duration_min": 20,
+    "total_duration_minutes": 20,
+    "warmup_minutes": 2,
+    "main_training_minutes": 15,
+    "cooldown_minutes": 3,
+    "intensity": "low",
+    "intensity_level": 1,
+    "adaptation_tier": "RECOVERY_CROSSOVER",
+    "goal_tags": ["lower_body", "quads", "hamstrings", "glutes", "hip"],
+    "avoid_if_pain_areas": [],
+    "description": "Lower body mobility crossover — maintains hip and leg tissue quality on poor recovery days without any load.",
+    "exercises": [
+      {
+        "exercise_name": "Hip Flexor Stretch",
+        "sets": 3,
+        "reps_or_duration": "45 seconds each side",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-11/hip-flexor-stretch",
+        "instructions": "Kneeling lunge, tuck pelvis slightly, feel the front of the rear hip open. Breathe into the stretch.",
+        "common_mistakes": "Arching the lower back — a slight posterior tilt deepens the stretch safely."
+      },
+      {
+        "exercise_name": "Hamstring Stretch (Standing)",
+        "sets": 3,
+        "reps_or_duration": "45 seconds each side",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-11/hamstring-stretch",
+        "instructions": "Prop one heel on a low surface, hinge forward from the hips with a neutral spine until hamstring tension is felt.",
+        "common_mistakes": "Rounding the lower back to reach further — the stretch comes from the hip hinge, not spinal flexion."
+      },
+      {
+        "exercise_name": "Glute Bridge (Bodyweight)",
+        "sets": 3,
+        "reps_or_duration": "15 reps",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-11/glute-bridge",
+        "instructions": "Gentle activation — drive hips up, hold 2 seconds, lower slowly. Focus on the mind-muscle connection.",
+        "common_mistakes": "Moving too fast — this is a recovery activation, not a strength set."
+      },
+      {
+        "exercise_name": "Clamshell (Bodyweight)",
+        "sets": 3,
+        "reps_or_duration": "15 reps each side",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-11/clamshell",
+        "instructions": "Lie on your side, knees bent, rotate the top knee open while keeping feet together. Slow and controlled.",
+        "common_mistakes": "Compensating by rolling the pelvis — isolate the hip external rotation."
+      },
+      {
+        "exercise_name": "Pigeon Pose",
+        "sets": 2,
+        "reps_or_duration": "1 minute each side",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-11/pigeon-pose",
+        "instructions": "Front shin crosses the mat, back leg extended, hinge forward over the front leg. Breathe and let the hip release.",
+        "common_mistakes": "Forcing the front shin parallel before hip flexibility allows — a diagonal shin is perfectly fine."
+      },
+      {
+        "exercise_name": "Ankle Circles",
+        "sets": 2,
+        "reps_or_duration": "10 reps each direction each ankle",
+        "video_url": "https://mock.nurtureai.de/videos/WO-ADAPT-11/ankle-circles",
+        "instructions": "Seated or lying, draw large slow circles with each ankle through full range. Warms up the joint and improves dorsiflexion.",
+        "common_mistakes": "Making tiny circles — use the full range of motion available at the ankle joint."
+      }
+    ]
   }
 ]

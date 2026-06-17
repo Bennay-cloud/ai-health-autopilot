@@ -14,12 +14,19 @@ Architecture:
          +
     UserState (recovery, stress, sleep, pain, time)
          ↓
-    compute_workout_bridge()
+    compute_bridge_and_select()   ← new: couples bridge decision with workout selection
          ↓
     AdaptiveWorkoutBridgeResult ──→ DailyDecisionResponse.workout_bridge
+         +
+    selected adaptive workout dict ──→ replaces select_workout() output
+
+Tiers (AS_PLANNED → DELOAD_SAME_GOAL → ACTIVATION_TECHNIQUE → RECOVERY_CROSSOVER → FULL_RECOVERY)
+map to decreasing goal continuity but increasing honesty about what is being preserved.
 """
 from __future__ import annotations
 
+import json
+import os
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Dict, List, Optional
@@ -27,6 +34,13 @@ from typing import Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from pain_engine import PainInput
+
+WORKOUTS_PATH = os.path.join(os.path.dirname(__file__), "rag", "mock_workouts.json")
+
+
+def _load_workouts() -> list:
+    with open(WORKOUTS_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
 
 
 # ── Pain Aggravation Map ──────────────────────────────────────────────────────
@@ -46,8 +60,7 @@ PAIN_AGGRAVATION_MAP: Dict[str, List[str]] = {
 
 # ── Adaptive Selection Map ────────────────────────────────────────────────────
 # Maps scheduled workout_type → (preserved_goal, modified_method).
-# The actual adaptive workout is already selected by daily_decision_engine.
-# This map provides the human-readable explanation of what was preserved/changed.
+# Provides the human-readable explanation of what was preserved/changed.
 
 ADAPTIVE_GOAL_MAP: Dict[str, tuple] = {
     "hypertrophy":        ("Oberkörper-/Muskelstärke-Stimulus",              "Geringere Gelenkbelastung, niedrigere Intensität, Aktivierungsfokus"),
@@ -64,6 +77,15 @@ ADAPTIVE_GOAL_MAP: Dict[str, tuple] = {
     "walking":            ("Leichte Bewegung",                               "Aktive Erholung mit minimalem Aufwand"),
     "active_recovery":    ("Erholung und Regeneration",                      "Yoga als parasympathische Aktivierung"),
 }
+
+# ── Goal Family Map ────────────────────────────────────────────────────────────
+# Maps muscle group combinations → canonical goal family tag.
+# Used by select_goal_preserving_adaptive_workout() to find catalog matches.
+
+_UPPER_PUSH  = {"chest", "triceps", "shoulder"}
+_UPPER_PULL  = {"back", "biceps", "lats", "rear_delt"}
+_LOWER       = {"quads", "hamstrings", "glutes", "calves", "hip", "adductors"}
+
 
 # ── Mock Weekly Plan ──────────────────────────────────────────────────────────
 # Lightweight mock for Phase 1. Represents a typical 7-day training plan.
@@ -153,6 +175,18 @@ _SLOT_STATUS_STORE: Dict[str, dict] = {}
 
 # ── Data Models ───────────────────────────────────────────────────────────────
 
+class AdaptationTier(str, Enum):
+    """
+    5-level tier system for workout adaptation.
+    Ordered from highest to lowest goal continuity.
+    """
+    AS_PLANNED           = "AS_PLANNED"           # No adaptation, full score
+    DELOAD_SAME_GOAL     = "DELOAD_SAME_GOAL"     # Same muscle group, reduced load (score 45-60)
+    ACTIVATION_TECHNIQUE = "ACTIVATION_TECHNIQUE" # Target area, pain-safe technique focus
+    RECOVERY_CROSSOVER   = "RECOVERY_CROSSOVER"   # Mobility for target area, minimal stimulus
+    FULL_RECOVERY        = "FULL_RECOVERY"         # Complete rest/recovery, no strength claim
+
+
 class WeeklySlotStatus(str, Enum):
     SCHEDULED             = "SCHEDULED"
     COMPLETED_AS_PLANNED  = "COMPLETED_AS_PLANNED"
@@ -188,6 +222,10 @@ class AdaptiveWorkoutBridgeResult(BaseModel):
     bridge_explanation: str
     weekly_slot_status: WeeklySlotStatus
     computed_at: str
+    # ── New tier & continuity fields ──────────────────────────────────────────
+    adaptation_tier: str = "AS_PLANNED"
+    goal_continuity_score: int = 100  # 0–100: how well weekly goal is preserved
+    continuity_explanation: str = ""  # Human-readable continuity rationale
 
 
 # ── Internal Helpers ──────────────────────────────────────────────────────────
@@ -215,6 +253,141 @@ def _is_high_intensity(workout_type: str, intensity: str) -> bool:
 def _is_heavy_workout(workout_type: str, intensity: str) -> bool:
     norm = _normalize_intensity(intensity)
     return norm == "high" or workout_type in ("hypertrophy", "strength", "plyometric")
+
+
+def _get_goal_family(target_muscle_groups: List[str]) -> str:
+    """
+    Map scheduled workout's target_muscle_groups → a canonical goal family tag.
+    The tag must match entries in catalog workout `goal_tags` arrays.
+    """
+    groups = {g.lower() for g in target_muscle_groups}
+    if "full_body" in groups:
+        return "full_body"
+    has_push  = bool(groups & _UPPER_PUSH)
+    has_pull  = bool(groups & _UPPER_PULL)
+    has_lower = bool(groups & _LOWER)
+    if has_push and has_pull and not has_lower:
+        return "upper_body_full"
+    if has_push and not has_pull and not has_lower:
+        return "upper_body_push"
+    if has_pull and not has_push and not has_lower:
+        return "upper_body_pull"
+    if has_lower and not has_push and not has_pull:
+        return "lower_body"
+    if (has_push or has_pull) and has_lower:
+        return "full_body"
+    return "full_body"
+
+
+def _check_adaptation_needed(
+    scheduled_score: int,
+    pain_areas: List[PainInput],
+    target_muscle_groups: List[str],
+    available_window_minutes: Optional[int],
+    scheduled_duration: int,
+) -> bool:
+    """
+    Return True if adaptation must be triggered based on:
+    - Score at or below threshold (≤ 60)
+    - Severe pain (severity ≥ 7) directly in a target muscle group
+    - Time window insufficient by more than 15 minutes
+    """
+    if scheduled_score <= 60:
+        return True
+    target_set = {g.lower() for g in target_muscle_groups}
+    for pain in pain_areas:
+        if pain.severity >= 7 and pain.area.lower() in target_set:
+            return True
+    if available_window_minutes is not None:
+        if scheduled_duration > available_window_minutes + 15:
+            return True
+    return False
+
+
+def _determine_adaptation_tier(
+    scheduled_score: int,
+    pain_areas: List[PainInput],
+    target_muscle_groups: List[str],
+    day_type: str,
+) -> AdaptationTier:
+    """
+    Map current state to the appropriate adaptation tier.
+    Lower score → lower tier (more conservative adaptation).
+
+    Recovery days are capped at RECOVERY_CROSSOVER: the context engine has
+    already classified the day as needing rest, so deloaded strength work is
+    not appropriate regardless of the scheduled score.
+    """
+    target_set = {g.lower() for g in target_muscle_groups}
+    severe_pain_in_target = any(
+        p.severity >= 7 and p.area.lower() in target_set
+        for p in pain_areas
+    )
+
+    # Not below threshold and no severe pain → no adaptation needed
+    if scheduled_score > 60 and not severe_pain_in_target:
+        return AdaptationTier.AS_PLANNED
+
+    # ── Recovery day: conservative caps ──────────────────────────────────────
+    if day_type == "recovery":
+        if scheduled_score < 20:
+            return AdaptationTier.FULL_RECOVERY
+        # All recovery-day adaptations max out at RECOVERY_CROSSOVER so that
+        # the catalog returns workouts with day_type="recovery" (mobility/yoga).
+        return AdaptationTier.RECOVERY_CROSSOVER
+
+    # ── Non-recovery days ─────────────────────────────────────────────────────
+    # Extreme conditions → full recovery
+    if scheduled_score < 15:
+        return AdaptationTier.FULL_RECOVERY
+
+    # Severe pain affecting target muscle group → activation technique
+    if severe_pain_in_target:
+        return AdaptationTier.ACTIVATION_TECHNIQUE
+
+    # Score < 30: recovery crossover (significant impairment)
+    if scheduled_score < 30:
+        return AdaptationTier.RECOVERY_CROSSOVER
+
+    # Score 30-44: activation technique (medium impairment)
+    if scheduled_score < 45:
+        return AdaptationTier.ACTIVATION_TECHNIQUE
+
+    # Score 45-60: deload same goal (mild impairment)
+    return AdaptationTier.DELOAD_SAME_GOAL
+
+
+def _compute_goal_continuity(
+    tier: AdaptationTier,
+    goal_family_match: bool,
+) -> tuple[int, str]:
+    """
+    Return (continuity_score 0–100, continuity_explanation).
+    Score reflects how well the weekly goal is served by today's adaptation.
+    """
+    if tier == AdaptationTier.AS_PLANNED:
+        return 100, "Training wie im Wochenplan — vollständige Zielkontinuität."
+
+    if tier == AdaptationTier.DELOAD_SAME_GOAL:
+        if goal_family_match:
+            return 85, "Gleiche Muskelgruppen, reduzierte Intensität — Wochenziel wird gut verfolgt."
+        return 70, "Reduziertes Training in verwandter Zielregion — Wochenziel weitgehend erhalten."
+
+    if tier == AdaptationTier.ACTIVATION_TECHNIQUE:
+        if goal_family_match:
+            return 60, "Aktivierungseinheit für Zielmuskelgruppen — neuromuskulärer Stimulus erhalten."
+        return 45, "Techniktag — Bewegungsqualität verbessert, direkte Zielkontinuität reduziert."
+
+    if tier == AdaptationTier.RECOVERY_CROSSOVER:
+        if goal_family_match:
+            return 30, "Sanfte Mobilisation der Zielregion — minimaler Stimulus, Regeneration priorisiert."
+        return 20, "Erholung priorisiert — Wochenziel heute pausiert, Körper wird für morgen gestärkt."
+
+    # FULL_RECOVERY
+    return 10, (
+        "Vollständige Erholung notwendig — kein Kraftstimulus heute. "
+        "Dein Körper baut Stärke während der Erholung auf."
+    )
 
 
 # ── Match Score ───────────────────────────────────────────────────────────────
@@ -315,15 +488,27 @@ def _generate_bridge_explanation(
     preserved_goal: str,
     modified_method: str,
     adaptation_triggered: bool,
+    tier: AdaptationTier = AdaptationTier.AS_PLANNED,
 ) -> str:
     if not adaptation_triggered:
         return (
             f"Dein geplantes Training '{scheduled.title}' passt heute sehr gut zu deinem "
-            f"aktuellen Zustand ({scheduled_score} % Match). "
+            f"aktuellen Zustand ({scheduled_score}\u202f% Match). "
             "Die KI empfiehlt, den Wochenplan wie geplant umzusetzen."
         )
 
     reasons_text = " · ".join(adaptation_reasons) if adaptation_reasons else "heutiger Körperzustand"
+
+    if tier == AdaptationTier.FULL_RECOVERY:
+        return (
+            f"Dein Wochenplan sieht heute '{scheduled.title}' vor. "
+            f"Aufgrund von {reasons_text} ist intensives Training heute nicht empfehlenswert "
+            f"(Match {scheduled_score}\u202f%).\n\n"
+            f"Die KI hat stattdessen aktive Erholung gewählt: {adaptive_workout_name}. "
+            f"Heute kein Kraftstimulus — das ist die richtige Entscheidung für langfristigen Fortschritt.\n\n"
+            "Erholung ist Training. Dein Körper baut Stärke auf, wenn er ruht. "
+            "Diese Einheit schützt deinen Wochenfortschritt."
+        )
 
     return (
         f"Dein Wochenplan sieht heute '{scheduled.title}' vor. "
@@ -337,6 +522,70 @@ def _generate_bridge_explanation(
     )
 
 
+# ── Goal-Preserving Adaptive Workout Selection ────────────────────────────────
+
+def select_goal_preserving_adaptive_workout(
+    tier: AdaptationTier,
+    goal_family: str,
+    pain_areas: List[PainInput],
+    available_window_minutes: Optional[int],
+) -> Optional[dict]:
+    """
+    Select a goal-preserving adaptive workout from the catalog.
+
+    Priority order:
+    1. Matching adaptation_tier AND goal_tags contain goal_family AND pain-safe AND fits window
+    2. Matching adaptation_tier (any goal) AND pain-safe AND fits window
+    3. Recovery catalog fallback (for FULL_RECOVERY or when nothing else fits)
+    """
+    workouts = _load_workouts()
+
+    # Tiers to search (in priority order)
+    tier_search_order: Dict[AdaptationTier, List[str]] = {
+        AdaptationTier.DELOAD_SAME_GOAL:     ["DELOAD_SAME_GOAL", "ACTIVATION_TECHNIQUE"],
+        AdaptationTier.ACTIVATION_TECHNIQUE: ["ACTIVATION_TECHNIQUE", "DELOAD_SAME_GOAL"],
+        AdaptationTier.RECOVERY_CROSSOVER:   ["RECOVERY_CROSSOVER"],
+        AdaptationTier.FULL_RECOVERY:        [],   # goes straight to recovery catalog
+    }
+
+    # Pain areas that should be avoided (severity ≥ 4 = at least mild)
+    active_pain = {p.area.lower() for p in pain_areas if p.severity >= 4}
+
+    def fits_window(w: dict) -> bool:
+        if available_window_minutes is None:
+            return True
+        return w.get("total_duration_minutes", w.get("duration_min", 9999)) <= available_window_minutes
+
+    def is_pain_safe(w: dict) -> bool:
+        return not active_pain.intersection(w.get("avoid_if_pain_areas", []))
+
+    def has_goal_tag(w: dict) -> bool:
+        return goal_family in w.get("goal_tags", [])
+
+    for target_tier_str in tier_search_order.get(tier, []):
+        adapt_pool = [w for w in workouts if w.get("adaptation_tier") == target_tier_str]
+
+        # Pass 1: tier + goal + pain-safe + time
+        for w in adapt_pool:
+            if has_goal_tag(w) and is_pain_safe(w) and fits_window(w):
+                return w
+
+        # Pass 2: tier + pain-safe + time (any goal)
+        for w in adapt_pool:
+            if is_pain_safe(w) and fits_window(w):
+                return w
+
+    # Fallback: standard recovery catalog entries
+    recovery_pool = [
+        w for w in workouts
+        if w.get("day_type") == "recovery" and is_pain_safe(w) and fits_window(w)
+    ]
+    if recovery_pool:
+        return recovery_pool[0]
+
+    return None
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 def get_scheduled_workout_for_day(day_name: str) -> Optional[ScheduledWorkout]:
@@ -346,6 +595,175 @@ def get_scheduled_workout_for_day(day_name: str) -> Optional[ScheduledWorkout]:
     """
     plan = _build_mock_weekly_plan()
     return plan.get(day_name.lower())
+
+
+def compute_bridge_and_select(
+    scheduled_workout: Optional[ScheduledWorkout],
+    day_type: str,
+    recovery_score: int,
+    stress_level: int,
+    sleep_hours: float,
+    pain_areas: List[PainInput],
+    available_window_minutes: Optional[int],
+) -> tuple[Optional[AdaptiveWorkoutBridgeResult], Optional[dict]]:
+    """
+    Compute the adaptive bridge AND select the actual workout to use.
+
+    Must be called BEFORE select_workout() in daily_decision_engine so the
+    bridge decision drives which workout is shown to the user.
+
+    Returns:
+        (bridge_result, adaptive_workout_dict)
+        - If no weekly plan:              (None, None)
+        - If adaptation not needed:       (bridge_with_AS_PLANNED, None)
+        - If adaptation triggered:        (bridge_result, adaptive_workout_dict)
+
+    Caller: use adaptive_workout_dict when not None, else call select_workout() normally.
+    """
+    if scheduled_workout is None:
+        return None, None
+
+    # Score the scheduled workout vs current state
+    scheduled_score, adaptation_reasons = calculate_match_score(
+        workout_type=scheduled_workout.workout_type,
+        intensity=scheduled_workout.intensity,
+        duration_minutes=scheduled_workout.duration_minutes,
+        recovery_score=recovery_score,
+        stress_level=stress_level,
+        sleep_hours=sleep_hours,
+        pain_areas=pain_areas,
+        available_window_minutes=available_window_minutes,
+        day_type=day_type,
+    )
+
+    adaptation_needed = _check_adaptation_needed(
+        scheduled_score=scheduled_score,
+        pain_areas=pain_areas,
+        target_muscle_groups=scheduled_workout.target_muscle_groups,
+        available_window_minutes=available_window_minutes,
+        scheduled_duration=scheduled_workout.duration_minutes,
+    )
+
+    tier = _determine_adaptation_tier(
+        scheduled_score=scheduled_score,
+        pain_areas=pain_areas,
+        target_muscle_groups=scheduled_workout.target_muscle_groups,
+        day_type=day_type,
+    )
+
+    # ── No adaptation needed ──────────────────────────────────────────────────
+    if not adaptation_needed or tier == AdaptationTier.AS_PLANNED:
+        continuity_score, continuity_explanation = _compute_goal_continuity(AdaptationTier.AS_PLANNED, True)
+        explanation = _generate_bridge_explanation(
+            scheduled=scheduled_workout,
+            adaptive_workout_name=scheduled_workout.title,
+            scheduled_score=scheduled_score,
+            adaptive_score=scheduled_score,
+            adaptation_reasons=[],
+            preserved_goal=scheduled_workout.weekly_goal,
+            modified_method="Wie geplant",
+            adaptation_triggered=False,
+            tier=AdaptationTier.AS_PLANNED,
+        )
+        bridge = AdaptiveWorkoutBridgeResult(
+            scheduled_workout=scheduled_workout,
+            daily_workout_type=scheduled_workout.workout_type,
+            daily_workout_name=scheduled_workout.title,
+            daily_workout_intensity=scheduled_workout.intensity,
+            daily_workout_duration=scheduled_workout.duration_minutes,
+            scheduled_match_score=scheduled_score,
+            adaptive_match_score=scheduled_score,
+            adaptation_delta=0,
+            adaptation_triggered=False,
+            adaptation_reasons=[],
+            preserved_goal=scheduled_workout.weekly_goal,
+            modified_method="Wie geplant",
+            bridge_explanation=explanation,
+            weekly_slot_status=WeeklySlotStatus.SCHEDULED,
+            computed_at=datetime.now(timezone.utc).isoformat(),
+            adaptation_tier=AdaptationTier.AS_PLANNED.value,
+            goal_continuity_score=continuity_score,
+            continuity_explanation=continuity_explanation,
+        )
+        return bridge, None  # caller should use select_workout() normally
+
+    # ── Adaptation triggered ──────────────────────────────────────────────────
+    goal_family = _get_goal_family(scheduled_workout.target_muscle_groups)
+    adaptive_workout = select_goal_preserving_adaptive_workout(
+        tier=tier,
+        goal_family=goal_family,
+        pain_areas=pain_areas,
+        available_window_minutes=available_window_minutes,
+    )
+
+    if adaptive_workout is None:
+        # Could not find any suitable workout — signal caller to use default selection
+        return None, None
+
+    # Score the adaptive workout
+    adaptive_score, _ = calculate_match_score(
+        workout_type=adaptive_workout.get("workout_type", "mobility"),
+        intensity=adaptive_workout.get("intensity", "low"),
+        duration_minutes=adaptive_workout.get("total_duration_minutes", adaptive_workout.get("duration_min", 20)),
+        recovery_score=recovery_score,
+        stress_level=stress_level,
+        sleep_hours=sleep_hours,
+        pain_areas=pain_areas,
+        available_window_minutes=available_window_minutes,
+        day_type=day_type,
+    )
+
+    goal_family_match = goal_family in adaptive_workout.get("goal_tags", [])
+    continuity_score, continuity_explanation = _compute_goal_continuity(tier, goal_family_match)
+
+    # Build preserved_goal and modified_method — truthful per tier
+    if tier == AdaptationTier.FULL_RECOVERY:
+        preserved_goal = "Vollständige Erholung und Regeneration"
+        modified_method = "Aktive Erholung — kein Kraftstimulus"
+    else:
+        goal_info = ADAPTIVE_GOAL_MAP.get(scheduled_workout.workout_type)
+        if goal_info:
+            preserved_goal, modified_method = goal_info
+        else:
+            preserved_goal = scheduled_workout.weekly_goal
+            modified_method = "Angepasste Trainingsmethode für heutigen Zustand"
+
+    bridge_explanation = _generate_bridge_explanation(
+        scheduled=scheduled_workout,
+        adaptive_workout_name=adaptive_workout.get("name", "Adaptive Workout"),
+        scheduled_score=scheduled_score,
+        adaptive_score=adaptive_score,
+        adaptation_reasons=adaptation_reasons,
+        preserved_goal=preserved_goal,
+        modified_method=modified_method,
+        adaptation_triggered=True,
+        tier=tier,
+    )
+
+    bridge = AdaptiveWorkoutBridgeResult(
+        scheduled_workout=scheduled_workout,
+        daily_workout_type=adaptive_workout.get("workout_type", "mobility"),
+        daily_workout_name=adaptive_workout.get("name", "Adaptive Workout"),
+        daily_workout_intensity=adaptive_workout.get("intensity", "low"),
+        daily_workout_duration=adaptive_workout.get(
+            "total_duration_minutes", adaptive_workout.get("duration_min", 20)
+        ),
+        scheduled_match_score=scheduled_score,
+        adaptive_match_score=adaptive_score,
+        adaptation_delta=adaptive_score - scheduled_score,
+        adaptation_triggered=True,
+        adaptation_reasons=adaptation_reasons,
+        preserved_goal=preserved_goal,
+        modified_method=modified_method,
+        bridge_explanation=bridge_explanation,
+        weekly_slot_status=WeeklySlotStatus.ADAPTED_AND_COMPLETED,
+        computed_at=datetime.now(timezone.utc).isoformat(),
+        adaptation_tier=tier.value,
+        goal_continuity_score=continuity_score,
+        continuity_explanation=continuity_explanation,
+    )
+
+    return bridge, adaptive_workout
 
 
 def compute_workout_bridge(
@@ -362,9 +780,11 @@ def compute_workout_bridge(
     day_type: str,
 ) -> Optional[AdaptiveWorkoutBridgeResult]:
     """
-    Core bridge computation.
+    Legacy bridge computation (kept for backward compatibility with existing tests).
 
-    Compares the scheduled weekly workout against the AI's daily recommendation.
+    Compares the scheduled weekly workout against an already-selected daily workout.
+    For new code, prefer compute_bridge_and_select() which couples selection with bridging.
+
     Returns None if no weekly plan is available.
     """
     if scheduled_workout is None:
@@ -396,18 +816,28 @@ def compute_workout_bridge(
         day_type=day_type,
     )
 
-    adaptation_triggered = scheduled_score < 60
+    adaptation_triggered = scheduled_score <= 60
+
+    # Determine tier for explanation + new fields
+    tier = _determine_adaptation_tier(
+        scheduled_score=scheduled_score,
+        pain_areas=pain_areas,
+        target_muscle_groups=scheduled_workout.target_muscle_groups,
+        day_type=day_type,
+    )
 
     # Lookup preserved goal and modified method
-    goal_info = ADAPTIVE_GOAL_MAP.get(scheduled_workout.workout_type)
-    if goal_info:
-        preserved_goal, modified_method = goal_info
+    if tier == AdaptationTier.FULL_RECOVERY and adaptation_triggered:
+        preserved_goal = "Vollständige Erholung und Regeneration"
+        modified_method = "Aktive Erholung — kein Kraftstimulus"
+    elif adaptation_triggered:
+        goal_info = ADAPTIVE_GOAL_MAP.get(scheduled_workout.workout_type)
+        if goal_info:
+            preserved_goal, modified_method = goal_info
+        else:
+            preserved_goal = scheduled_workout.weekly_goal
+            modified_method = "Angepasste Trainingsmethode für heutigen Zustand"
     else:
-        preserved_goal = scheduled_workout.weekly_goal
-        modified_method = "Angepasste Trainingsmethode für heutigen Zustand"
-
-    # If no adaptation: goal/method are straightforward
-    if not adaptation_triggered:
         preserved_goal = scheduled_workout.weekly_goal
         modified_method = "Wie geplant"
         adaptation_reasons = []
@@ -421,6 +851,7 @@ def compute_workout_bridge(
         preserved_goal=preserved_goal,
         modified_method=modified_method,
         adaptation_triggered=adaptation_triggered,
+        tier=tier,
     )
 
     slot_status = (
@@ -428,6 +859,9 @@ def compute_workout_bridge(
         if adaptation_triggered
         else WeeklySlotStatus.SCHEDULED
     )
+
+    # Continuity for backward-compat result
+    continuity_score, continuity_explanation = _compute_goal_continuity(tier, True)
 
     return AdaptiveWorkoutBridgeResult(
         scheduled_workout=scheduled_workout,
@@ -445,6 +879,9 @@ def compute_workout_bridge(
         bridge_explanation=bridge_explanation,
         weekly_slot_status=slot_status,
         computed_at=datetime.now(timezone.utc).isoformat(),
+        adaptation_tier=tier.value,
+        goal_continuity_score=continuity_score,
+        continuity_explanation=continuity_explanation,
     )
 
 

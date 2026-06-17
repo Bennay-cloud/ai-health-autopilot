@@ -2205,18 +2205,26 @@ function WeeklySnapshot({ planText, pdfLink, profile }) {
 // ── German Localization — Adaptive Workout Bridge ─────────────────────────────
 
 const BRIDGE_COPY = {
-  header:          'Wochenplan vs. heutiger Zustand',
-  adapted_banner:  'Die KI hat dein geplantes Training angepasst \u2014 nicht gestrichen.',
-  on_track_banner: 'Passt zu deinem heutigen Zustand',
-  adapted_because: 'Angepasst wegen',
-  scheduled_lbl:   'Geplantes Training',
-  adaptive_lbl:    'Autopilot-Vorschlag',
-  match_lbl:       'Match',
-  preserved_goal:  'Beibehaltenes Ziel',
-  modified_method: 'Angepasste Methode',
-  show_why:        'Begr\u00fcndung anzeigen \u25be',
-  hide_why:        'Begr\u00fcndung ausblenden \u25b4',
-  slot_tooltip:    'Die Einheit wurde an deinen Tageszustand angepasst und z\u00e4hlt weiterhin f\u00fcr deinen Wochenfortschritt.',
+  header:              'Wochenplan vs. heutiger Zustand',
+  adapted_banner:      'Die KI hat dein geplantes Training angepasst \u2014 nicht gestrichen.',
+  on_track_banner:     'Passt zu deinem heutigen Zustand',
+  adapted_because:     'Angepasst wegen',
+  scheduled_lbl:       'Geplantes Training',
+  adaptive_lbl:        'Autopilot-Vorschlag',
+  match_lbl:           'Match',
+  preserved_goal:      'Beibehaltenes Ziel',
+  modified_method:     'Angepasste Methode',
+  continuity_lbl:      'Zielkontinuit\u00e4t',
+  show_why:            'Begr\u00fcndung anzeigen \u25be',
+  hide_why:            'Begr\u00fcndung ausblenden \u25b4',
+  slot_tooltip:        'Die Einheit wurde an deinen Tageszustand angepasst und z\u00e4hlt weiterhin f\u00fcr deinen Wochenfortschritt.',
+  tier_labels: {
+    AS_PLANNED:           'Wie geplant',
+    DELOAD_SAME_GOAL:     'Deload \u2014 gleiches Ziel',
+    ACTIVATION_TECHNIQUE: 'Aktivierung \u2014 Technikfokus',
+    RECOVERY_CROSSOVER:   'Mobilit\u00e4t \u2014 sanfte Aktivierung',
+    FULL_RECOVERY:        'Vollst\u00e4ndige Erholung',
+  },
   slot_status: {
     SCHEDULED:             { label: 'Geplant',            cls: 'bridge-slot--scheduled'  },
     COMPLETED_AS_PLANNED:  { label: 'Abgeschlossen',      cls: 'bridge-slot--completed'  },
@@ -2248,7 +2256,12 @@ function AdaptiveWorkoutBridgeCard({ bridge }) {
     modified_method,
     bridge_explanation,
     weekly_slot_status,
+    adaptation_tier = 'AS_PLANNED',
+    goal_continuity_score = 100,
+    continuity_explanation = '',
   } = bridge;
+
+  const tierLabel = BRIDGE_COPY.tier_labels[adaptation_tier] || adaptation_tier;
 
   const slotInfo = BRIDGE_COPY.slot_status[weekly_slot_status] || BRIDGE_COPY.slot_status.SCHEDULED;
 
@@ -2271,6 +2284,13 @@ function AdaptiveWorkoutBridgeCard({ bridge }) {
         <span className="bridge-banner-icon">{adaptation_triggered ? '\uD83D\uDD04' : '\u2713'}</span>
         <span>{adaptation_triggered ? BRIDGE_COPY.adapted_banner : BRIDGE_COPY.on_track_banner}</span>
       </div>
+
+      {/* Adaptation tier label */}
+      {adaptation_triggered && (
+        <div className="bridge-tier-row">
+          <span className="bridge-tier-pill">{tierLabel}</span>
+        </div>
+      )}
 
       {/* Adaptation reasons chips */}
       {adaptation_triggered && adaptation_reasons.length > 0 && (
@@ -2332,6 +2352,27 @@ function AdaptiveWorkoutBridgeCard({ bridge }) {
             <div className="bridge-goal-label">{BRIDGE_COPY.modified_method}</div>
             <div className="bridge-goal-value">{modified_method}</div>
           </div>
+        </div>
+      )}
+
+      {/* Goal continuity score */}
+      {adaptation_triggered && (
+        <div className="bridge-continuity">
+          <div className="bridge-continuity-header">
+            <span className="bridge-continuity-label">{BRIDGE_COPY.continuity_lbl}</span>
+            <span className={`bridge-continuity-score ${_bridgeBarCls(goal_continuity_score)}`}>
+              {goal_continuity_score}%
+            </span>
+          </div>
+          <div className="bridge-bar-track bridge-continuity-track">
+            <div
+              className={`bridge-bar ${_bridgeBarCls(goal_continuity_score)}`}
+              style={{ width: `${goal_continuity_score}%` }}
+            />
+          </div>
+          {continuity_explanation && (
+            <p className="bridge-continuity-expl">{continuity_explanation}</p>
+          )}
         </div>
       )}
 

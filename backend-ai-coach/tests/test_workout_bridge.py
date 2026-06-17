@@ -1,7 +1,7 @@
 """
 Tests for workout_bridge_service.py
 
-10 acceptance-criteria tests:
+10 acceptance-criteria tests (original) + 10 new tier/continuity tests:
  1. High stress reduces match score for high intensity workout.
  2. Shoulder pain reduces match score for push/chest/shoulder workout.
  3. Low recovery reduces match score for heavy workout.
@@ -21,11 +21,17 @@ import pytest
 from workout_bridge_service import (
     calculate_match_score,
     compute_workout_bridge,
+    compute_bridge_and_select,
+    select_goal_preserving_adaptive_workout,
     update_weekly_plan_slot_status,
     get_weekly_slot_status,
     ScheduledWorkout,
     WeeklySlotStatus,
+    AdaptationTier,
     PAIN_AGGRAVATION_MAP,
+    _get_goal_family,
+    _determine_adaptation_tier,
+    _compute_goal_continuity,
 )
 from pain_engine import PainInput
 
@@ -271,6 +277,9 @@ def test_no_adaptation_when_scheduled_score_high():
 # ── Test 6: Adaptation preserves weekly goal ──────────────────────────────────
 
 def test_adaptation_preserves_weekly_goal():
+    # Use conditions that trigger DELOAD_SAME_GOAL (score ~45) so goal preservation applies.
+    # day_type=normal avoids the recovery-day penalty; sleep_hours=6.5 avoids sleep penalty.
+    # stress=9 (-25) + recovery=38 (-30) → score=45 → DELOAD_SAME_GOAL preserves goal.
     result = _bridge(
         scheduled_type="hypertrophy",
         scheduled_intensity="high",
@@ -279,9 +288,9 @@ def test_adaptation_preserves_weekly_goal():
         daily_intensity="moderate",
         daily_duration=35,
         stress_level=9,
-        recovery_score=30,
-        sleep_hours=5.5,
-        day_type="recovery",
+        recovery_score=38,
+        sleep_hours=6.5,
+        day_type="normal",
         weekly_goal="Oberkörperhypertrophie",
     )
     assert result is not None
@@ -289,7 +298,7 @@ def test_adaptation_preserves_weekly_goal():
     # preserved_goal should reference the adaptation goal (from ADAPTIVE_GOAL_MAP)
     assert result.preserved_goal != ""
     assert result.modified_method != ""
-    # The weekly goal intent is still present
+    # The weekly goal intent is still present (DELOAD_SAME_GOAL preserves muscle focus)
     assert "Oberkörper" in result.preserved_goal or "Muskel" in result.preserved_goal
 
 
@@ -321,7 +330,8 @@ def test_bridge_explanation_contains_scheduled_and_adaptive_and_reason():
     assert any(reason[:10] in exp for reason in result.adaptation_reasons)
     # Key persuasive phrases
     assert "%" in exp  # match scores
-    assert "Methode" in exp or "Ziel" in exp
+    # DELOAD/ACTIVATION tiers use goal/method framing; FULL_RECOVERY uses progress framing
+    assert "Methode" in exp or "Ziel" in exp or "Fortschritt" in exp
 
 
 # ── Test 8: No adaptation if scheduled match is high (extended) ───────────────
@@ -430,3 +440,171 @@ def test_adaptation_delta_is_positive_when_daily_workout_better_fit():
     assert result.adaptation_delta == result.adaptive_match_score - result.scheduled_match_score
     # The adaptive workout should be a better fit
     assert result.adaptation_delta > 0
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# New Tier & Continuity Tests (10)
+# ══════════════════════════════════════════════════════════════════════════════
+
+# ── Tier A: Goal family detection ────────────────────────────────────────────
+
+def test_goal_family_upper_body_push_for_chest_triceps():
+    """chest + triceps → upper_body_push (no pull muscles)."""
+    family = _get_goal_family(["chest", "triceps"])
+    assert family == "upper_body_push"
+
+
+def test_goal_family_upper_body_pull_for_back_biceps():
+    """back + biceps → upper_body_pull."""
+    family = _get_goal_family(["back", "biceps"])
+    assert family == "upper_body_pull"
+
+
+def test_goal_family_lower_body_for_quads_hamstrings_glutes():
+    """quads + hamstrings + glutes → lower_body."""
+    family = _get_goal_family(["quads", "hamstrings", "glutes"])
+    assert family == "lower_body"
+
+
+def test_goal_family_full_body_when_upper_and_lower_present():
+    """chest + quads together → full_body."""
+    family = _get_goal_family(["chest", "quads"])
+    assert family == "full_body"
+
+
+# ── Tier B: Adaptation tier logic ────────────────────────────────────────────
+
+def test_deload_tier_for_score_50_no_pain():
+    """Score 50, no pain → DELOAD_SAME_GOAL."""
+    tier = _determine_adaptation_tier(
+        scheduled_score=50,
+        pain_areas=[],
+        target_muscle_groups=["chest", "triceps"],
+        day_type="normal",
+    )
+    assert tier == AdaptationTier.DELOAD_SAME_GOAL
+
+
+def test_activation_tier_for_severe_pain_in_target():
+    """Severe shoulder pain (8/10) with shoulder in target → ACTIVATION_TECHNIQUE."""
+    pain = [PainInput(area="shoulder", severity=8)]
+    tier = _determine_adaptation_tier(
+        scheduled_score=75,  # score is high, pain drives the tier
+        pain_areas=pain,
+        target_muscle_groups=["chest", "shoulder", "triceps"],
+        day_type="normal",
+    )
+    assert tier == AdaptationTier.ACTIVATION_TECHNIQUE
+
+
+def test_full_recovery_tier_for_score_below_15():
+    """Score below 15 → FULL_RECOVERY regardless of day_type."""
+    tier = _determine_adaptation_tier(
+        scheduled_score=10,
+        pain_areas=[],
+        target_muscle_groups=["quads"],
+        day_type="normal",
+    )
+    assert tier == AdaptationTier.FULL_RECOVERY
+
+
+def test_as_planned_tier_for_high_score_no_pain():
+    """Score 80, no pain → AS_PLANNED."""
+    tier = _determine_adaptation_tier(
+        scheduled_score=80,
+        pain_areas=[],
+        target_muscle_groups=["chest"],
+        day_type="performance",
+    )
+    assert tier == AdaptationTier.AS_PLANNED
+
+
+# ── Tier C: compute_bridge_and_select ────────────────────────────────────────
+
+def test_compute_bridge_and_select_returns_none_tuple_for_no_weekly_plan():
+    """No scheduled workout → (None, None)."""
+    bridge, workout = compute_bridge_and_select(
+        scheduled_workout=None,
+        day_type="normal",
+        recovery_score=80,
+        stress_level=3,
+        sleep_hours=8.0,
+        pain_areas=[],
+        available_window_minutes=None,
+    )
+    assert bridge is None
+    assert workout is None
+
+
+def test_compute_bridge_and_select_returns_adaptive_workout_when_adaptation_triggered():
+    """Severe impairment → adaptation triggered, adaptive workout dict returned."""
+    scheduled = ScheduledWorkout(
+        id="WP-TEST",
+        title="Heavy Leg Day",
+        workout_type="strength",
+        target_muscle_groups=["quads", "hamstrings", "glutes"],
+        intensity="high",
+        duration_minutes=60,
+        weekly_goal="Beinmuskelkraft",
+        scheduled_day="tuesday",
+    )
+    bridge, workout = compute_bridge_and_select(
+        scheduled_workout=scheduled,
+        day_type="recovery",
+        recovery_score=25,
+        stress_level=9,
+        sleep_hours=5.0,
+        pain_areas=[],
+        available_window_minutes=None,
+    )
+    assert bridge is not None
+    assert bridge.adaptation_triggered is True
+    assert workout is not None
+    assert isinstance(workout, dict)
+    assert "name" in workout
+
+
+# ── Tier D: Continuity score ordering ────────────────────────────────────────
+
+def test_goal_continuity_score_ordering_across_tiers():
+    """Continuity score must decrease monotonically from AS_PLANNED to FULL_RECOVERY."""
+    scores = []
+    for tier in [
+        AdaptationTier.AS_PLANNED,
+        AdaptationTier.DELOAD_SAME_GOAL,
+        AdaptationTier.ACTIVATION_TECHNIQUE,
+        AdaptationTier.RECOVERY_CROSSOVER,
+        AdaptationTier.FULL_RECOVERY,
+    ]:
+        score, _ = _compute_goal_continuity(tier, True)
+        scores.append(score)
+    # Each tier should have a lower or equal score than the one before
+    for i in range(1, len(scores)):
+        assert scores[i] <= scores[i - 1], (
+            f"Tier continuity not monotone: tier {i} score {scores[i]} > tier {i-1} score {scores[i-1]}"
+        )
+
+
+# ── Tier E: New fields present in legacy compute_workout_bridge result ────────
+
+def test_new_fields_present_in_legacy_bridge_result():
+    """AdaptiveWorkoutBridgeResult has adaptation_tier, goal_continuity_score, continuity_explanation."""
+    result = _bridge(
+        scheduled_type="hypertrophy",
+        scheduled_intensity="high",
+        scheduled_duration=55,
+        daily_type="mobility",
+        daily_intensity="low",
+        daily_duration=20,
+        stress_level=9,
+        recovery_score=25,
+        sleep_hours=5.0,
+        day_type="recovery",
+    )
+    assert result is not None
+    assert hasattr(result, "adaptation_tier")
+    assert hasattr(result, "goal_continuity_score")
+    assert hasattr(result, "continuity_explanation")
+    assert isinstance(result.adaptation_tier, str)
+    assert isinstance(result.goal_continuity_score, int)
+    assert 0 <= result.goal_continuity_score <= 100

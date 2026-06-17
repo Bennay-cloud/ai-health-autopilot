@@ -4778,6 +4778,50 @@ body {
   line-height: 1.4;
 }
 
+/* Adaptation tier pill */
+.bridge-tier-row { margin: 0.35rem 0; }
+.bridge-tier-pill {
+  display: inline-block;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: rgba(99,102,241, 0.1);
+  color: var(--primary);
+  border: 1px solid rgba(99,102,241, 0.25);
+}
+
+/* Goal continuity section */
+.bridge-continuity {
+  margin: 0.65rem 0 0.25rem;
+  padding: 0.65rem 0.75rem;
+  background: #f9fafb;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+}
+.bridge-continuity-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.35rem;
+}
+.bridge-continuity-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+.bridge-continuity-score { font-size: 0.82rem; font-weight: 700; }
+.bridge-continuity-track { margin-bottom: 0.4rem; }
+.bridge-continuity-expl {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
 /* Expandable explanation */
 .bridge-expl-section { margin-top: 0.25rem; }
 .bridge-expl-btn {

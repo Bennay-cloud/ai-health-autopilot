@@ -19,7 +19,7 @@ from explanation_engine import (
     build_why_this_matters, generate_health_advisor_message,
 )
 from workout_bridge_service import (
-    compute_workout_bridge, get_scheduled_workout_for_day,
+    compute_bridge_and_select, get_scheduled_workout_for_day,
     AdaptiveWorkoutBridgeResult,
 )
 
@@ -367,20 +367,49 @@ def generate_daily_decision(
     # 5. Coaching message
     coaching_message = generate_coaching_message(effective_day_type, cycle_result.phase)
 
-    # 6. Workout selection — merge cycle preferences with user preference boosts
-    # Preference-preferred types are prepended so they are tried first,
-    # but cycle-phase types still participate in the fallback chain.
+    # 5b. Adaptive Bridge Pre-Selection — MUST run before select_workout()
+    # so bridge can override the selected workout when adaptation is triggered.
+    workout_bridge_out: Optional[dict] = None
+    bridge_overridden_workout: Optional[dict] = None
+    try:
+        from datetime import date as _date_cls
+        if request.daily_context.date:
+            day_name = _date_cls.fromisoformat(request.daily_context.date).strftime("%A").lower()
+        else:
+            day_name = datetime.now(timezone.utc).strftime("%A").lower()
+        scheduled = get_scheduled_workout_for_day(day_name)
+        bridge, adaptive_workout = compute_bridge_and_select(
+            scheduled_workout=scheduled,
+            day_type=effective_day_type,
+            recovery_score=health_context.recovery_score,
+            stress_level=request.daily_context.stress_level,
+            sleep_hours=request.daily_context.sleep_hours,
+            pain_areas=request.user_profile.pain_areas or [],
+            available_window_minutes=request.daily_context.available_training_window_minutes,
+        )
+        if bridge:
+            workout_bridge_out = bridge.model_dump()
+        if adaptive_workout:
+            bridge_overridden_workout = adaptive_workout
+    except Exception as e:
+        print(f"[daily_decision] Workout bridge pre-selection failed (non-critical): {e}")
+
+    # 6. Workout selection — use bridge override if adaptation was triggered,
+    # otherwise apply normal cycle + preference selection.
     # Safety constraint: day_type (recovery/normal/performance) is NEVER overridden.
-    merged_preferred = list(user_preferred_workout_types or []) + [
-        t for t in preferred_types if t not in (user_preferred_workout_types or [])
-    ]
-    workout_data = select_workout(
-        effective_day_type,
-        request.user_profile.level,
-        merged_preferred,
-        request.daily_context.available_training_window_minutes,
-        disliked_types=user_disliked_workout_types,
-    )
+    if bridge_overridden_workout is not None:
+        workout_data = bridge_overridden_workout
+    else:
+        merged_preferred = list(user_preferred_workout_types or []) + [
+            t for t in preferred_types if t not in (user_preferred_workout_types or [])
+        ]
+        workout_data = select_workout(
+            effective_day_type,
+            request.user_profile.level,
+            merged_preferred,
+            request.daily_context.available_training_window_minutes,
+            disliked_types=user_disliked_workout_types,
+        )
 
     # 7. Meal selection (via shared catalog service)
     lunch, dinner = select_daily_meals(
@@ -498,33 +527,6 @@ def generate_daily_decision(
                 ).model_dump()
             except Exception as e:
                 print(f"[daily_decision] Risk score computation failed (non-critical): {e}")
-
-    # ── 11. Adaptive Workout Bridge ───────────────────────────────────────────
-    workout_bridge_out: Optional[dict] = None
-    try:
-        from datetime import date as _date_cls
-        if request.daily_context.date:
-            day_name = _date_cls.fromisoformat(request.daily_context.date).strftime("%A").lower()
-        else:
-            day_name = datetime.now(timezone.utc).strftime("%A").lower()
-
-        scheduled = get_scheduled_workout_for_day(day_name)
-        bridge = compute_workout_bridge(
-            scheduled_workout=scheduled,
-            daily_workout_type=workout_data.get("workout_type", "strength"),
-            daily_workout_name=workout_data.get("name", ""),
-            daily_workout_intensity=workout_data.get("intensity", "moderate"),
-            daily_workout_duration=workout_data.get("total_duration_minutes", workout_data["duration_min"]),
-            recovery_score=health_context.recovery_score,
-            stress_level=request.daily_context.stress_level,
-            sleep_hours=request.daily_context.sleep_hours,
-            pain_areas=request.user_profile.pain_areas or [],
-            available_window_minutes=request.daily_context.available_training_window_minutes,
-            day_type=effective_day_type,
-        )
-        workout_bridge_out = bridge.model_dump() if bridge else None
-    except Exception as e:
-        print(f"[daily_decision] Workout bridge computation failed (non-critical): {e}")
 
     return DailyDecisionResponse(
         day_type=effective_day_type,
