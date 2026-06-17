@@ -415,8 +415,10 @@ def calculate_match_score(
     heavy = _is_heavy_workout(workout_type, intensity)
 
     # ── Stress penalties ──────────────────────────────────────────
+    # Stress ≥ 8 is severe enough to warrant goal-preserving adaptation
+    # on its own (score drops to ≤ 60, triggering DELOAD_SAME_GOAL).
     if stress_level >= 8 and high:
-        score -= 25
+        score -= 40
         reasons.append(f"Hoher Stress ({stress_level}/10)")
     elif stress_level in (6, 7) and high:
         score -= 10
@@ -431,7 +433,12 @@ def calculate_match_score(
         reasons.append(f"Reduzierte Erholung ({recovery_score}/100)")
 
     # ── Sleep penalties ───────────────────────────────────────────
-    if sleep_hours < 6 and (high or duration_minutes > 45):
+    # < 5.5 h is severe deprivation — penalty strong enough to trigger
+    # goal-preserving deload on its own for high-intensity / long sessions.
+    if sleep_hours < 5.5 and (high or duration_minutes > 45):
+        score -= 40
+        reasons.append(f"Schwerer Schlafmangel ({sleep_hours}h)")
+    elif sleep_hours < 6 and (high or duration_minutes > 45):
         score -= 20
         reasons.append(f"Zu wenig Schlaf ({sleep_hours}h)")
     elif sleep_hours < 7 and high:
