@@ -18,6 +18,10 @@ from explanation_engine import (
     WhyThisMatters, HealthAdvisorMessage,
     build_why_this_matters, generate_health_advisor_message,
 )
+from workout_bridge_service import (
+    compute_bridge_and_select, get_scheduled_workout_for_day,
+    AdaptiveWorkoutBridgeResult,
+)
 
 WORKOUTS_PATH = os.path.join(os.path.dirname(__file__), "rag", "mock_workouts.json")
 
@@ -161,6 +165,8 @@ class DailyDecisionResponse(BaseModel):
     personalization_note: Optional[str] = None
     # ── Preference Engine ──────────────
     preference_note: Optional[str] = None
+    # ── Adaptive Workout Bridge ─────────
+    workout_bridge: Optional[dict] = None
 
 
 # ── Cycle Phase Workout Preferences ──────────────────────────────
@@ -361,20 +367,49 @@ def generate_daily_decision(
     # 5. Coaching message
     coaching_message = generate_coaching_message(effective_day_type, cycle_result.phase)
 
-    # 6. Workout selection — merge cycle preferences with user preference boosts
-    # Preference-preferred types are prepended so they are tried first,
-    # but cycle-phase types still participate in the fallback chain.
+    # 5b. Adaptive Bridge Pre-Selection — MUST run before select_workout()
+    # so bridge can override the selected workout when adaptation is triggered.
+    workout_bridge_out: Optional[dict] = None
+    bridge_overridden_workout: Optional[dict] = None
+    try:
+        from datetime import date as _date_cls
+        if request.daily_context.date:
+            day_name = _date_cls.fromisoformat(request.daily_context.date).strftime("%A").lower()
+        else:
+            day_name = datetime.now(timezone.utc).strftime("%A").lower()
+        scheduled = get_scheduled_workout_for_day(day_name)
+        bridge, adaptive_workout = compute_bridge_and_select(
+            scheduled_workout=scheduled,
+            day_type=effective_day_type,
+            recovery_score=health_context.recovery_score,
+            stress_level=request.daily_context.stress_level,
+            sleep_hours=request.daily_context.sleep_hours,
+            pain_areas=request.user_profile.pain_areas or [],
+            available_window_minutes=request.daily_context.available_training_window_minutes,
+        )
+        if bridge:
+            workout_bridge_out = bridge.model_dump()
+        if adaptive_workout:
+            bridge_overridden_workout = adaptive_workout
+    except Exception as e:
+        print(f"[daily_decision] Workout bridge pre-selection failed (non-critical): {e}")
+
+    # 6. Workout selection — use bridge override if adaptation was triggered,
+    # otherwise apply normal cycle + preference selection.
     # Safety constraint: day_type (recovery/normal/performance) is NEVER overridden.
-    merged_preferred = list(user_preferred_workout_types or []) + [
-        t for t in preferred_types if t not in (user_preferred_workout_types or [])
-    ]
-    workout_data = select_workout(
-        effective_day_type,
-        request.user_profile.level,
-        merged_preferred,
-        request.daily_context.available_training_window_minutes,
-        disliked_types=user_disliked_workout_types,
-    )
+    if bridge_overridden_workout is not None:
+        workout_data = bridge_overridden_workout
+    else:
+        merged_preferred = list(user_preferred_workout_types or []) + [
+            t for t in preferred_types if t not in (user_preferred_workout_types or [])
+        ]
+        workout_data = select_workout(
+            effective_day_type,
+            request.user_profile.level,
+            merged_preferred,
+            request.daily_context.available_training_window_minutes,
+            disliked_types=user_disliked_workout_types,
+        )
 
     # 7. Meal selection (via shared catalog service)
     lunch, dinner = select_daily_meals(
@@ -520,4 +555,5 @@ def generate_daily_decision(
         occupational_health_risk_score=risk_score_out,
         personalization_note=None,  # populated by main.py after learning profile lookup
         preference_note=None,       # populated by main.py after preference profile lookup
+        workout_bridge=workout_bridge_out,
     )

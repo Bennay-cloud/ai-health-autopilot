@@ -16,6 +16,7 @@ import anti_ghosting_service as ags
 import outcome_tracking_service as ots
 import personal_learning_engine as ple
 import preference_engine as prefe
+import workout_bridge_service as wbs
 from db import (
     decision_records_collection, outcome_records_collection,
     user_feedback_collection, user_preferences_collection,
@@ -694,6 +695,50 @@ async def place_daily_delivery(
         print(f"MongoDB Fehler beim Speichern der Tageslieferung: {e}")
 
     return result.model_dump()
+
+
+# ── Adaptive Workout Bridge Endpoints ────────────────────────────
+
+class SlotStatusRequest(BaseModel):
+    user_id: str
+    scheduled_workout_id: str
+    status: str   # ADAPTED_AND_COMPLETED | COMPLETED_AS_PLANNED | SKIPPED | RESCHEDULED
+    date: Optional[str] = None
+    adapted_workout_type: Optional[str] = None
+
+
+@app.post("/api/workouts/weekly-slot-status")
+def update_weekly_slot_status(req: SlotStatusRequest):
+    """
+    Update the weekly plan slot status after a user completes (or skips) a workout.
+    Use status=ADAPTED_AND_COMPLETED when the user completed the AI-adapted workout.
+    Never use SKIPPED when the user completed the adaptation.
+    """
+    try:
+        status_enum = wbs.WeeklySlotStatus(req.status)
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid status '{req.status}'. Valid values: {[s.value for s in wbs.WeeklySlotStatus]}",
+        )
+    record = wbs.update_weekly_plan_slot_status(
+        user_id=req.user_id,
+        scheduled_workout_id=req.scheduled_workout_id,
+        status=status_enum,
+        date=req.date,
+        adapted_workout_type=req.adapted_workout_type,
+    )
+    return record
+
+
+@app.get("/api/workouts/weekly-slot-status")
+def get_weekly_slot_status(user_id: str, scheduled_workout_id: str, date: Optional[str] = None):
+    """Retrieve the stored weekly plan slot status for a user + workout + date."""
+    record = wbs.get_weekly_slot_status(user_id, scheduled_workout_id, date)
+    if record is None:
+        return {"status": wbs.WeeklySlotStatus.SCHEDULED.value, "user_id": user_id,
+                "scheduled_workout_id": scheduled_workout_id, "date": date}
+    return record
 
 
 # ── Workout Session Endpoints ─────────────────────────────────────
