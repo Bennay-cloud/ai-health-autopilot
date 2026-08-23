@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import DOMPurify from 'dompurify';
 import './index.css';
-import { useLanguage, resolveInitialLanguage, persistLanguage, languagePayload } from './i18n/index.js';
+import { useLanguage, resolveInitialLanguage, persistLanguage, languagePayload } from './i18n/index.jsx';
 
 const API = 'http://127.0.0.1:8000';
 

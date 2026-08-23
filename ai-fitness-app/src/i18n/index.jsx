@@ -44,6 +44,8 @@ export function buildT(lang) {
       for (const p of parts) { if (fb == null) break; fb = fb[p]; }
       val = fb ?? key;
     }
+    if (Array.isArray(val)) return val;
+    if (typeof val === 'object' && val !== null) return val;
     if (typeof val !== 'string') return key;
     if (!params) return val;
     // Replace {param} placeholders
