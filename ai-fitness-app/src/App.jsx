@@ -1,31 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import DOMPurify from 'dompurify';
 import './index.css';
+import { useLanguage, resolveInitialLanguage, persistLanguage, languagePayload } from './i18n/index.jsx';
 
 const API = 'http://127.0.0.1:8000';
 
-const STEPS = [
-  { label: 'Profil' },
-  { label: 'Ziele' },
-  { label: 'Training & Heute' },
-];
+// Static code maps — day type codes drive CSS; labels come from t()
+const DAY_COLORS = { recovery: 'recovery', performance: 'performance', normal: 'normal' };
 
-const DAY_LABELS  = { recovery: 'Recovery', performance: 'Performance', normal: 'Normal' };
-const DAY_COLORS  = { recovery: 'recovery', performance: 'performance', normal: 'normal' };
-
-const CYCLE_PHASE_LABELS = {
-  menstruation: 'Menstruation',
-  follicular:   'Follikelphase',
-  ovulation:    'Eisprung',
-  luteal:       'Lutealphase',
-};
-
-const CYCLE_PHASE_EXPLANATIONS = {
-  menstruation: 'Niedrigere Intensität empfohlen. Fokus auf Mobilität, Spazierengehen, Yoga oder leichtes Krafttraining.',
-  follicular:   'Energie steigt. Krafttraining und höhere Intensität sind gut geeignet.',
-  ovulation:    'Performance-Fenster. Höhere Intensität kann optimal genutzt werden.',
-  luteal:       'Erholungsunterstützung wichtig. Vermeide sehr hohe Intensität bei hohem Stress oder wenig Schlaf.',
-};
+const GENDER_TO_GESCHLECHT = { male: 'Mann', female: 'Frau', other: 'Divers' };
 
 const SCHEDULE_ICON = {
   meal:     '🌅',
@@ -34,47 +17,27 @@ const SCHEDULE_ICON = {
   recovery: '💤',
 };
 
-const GENDER_LABEL         = { male: 'Männlich', female: 'Weiblich', other: 'Divers' };
-const GENDER_TO_GESCHLECHT = { male: 'Mann', female: 'Frau', other: 'Divers' };
-
-const CALENDAR_PRESETS = [
-  {
-    id: 'entspannt',
-    label: '🟢 Entspannter Tag',
-    events: [
-      { title: 'Kurzes Check-in', start_time: '09:00', end_time: '09:30' },
-    ],
-  },
-  {
-    id: 'meetings',
-    label: '🟡 Viele Meetings',
-    events: [
-      { title: 'Standup',         start_time: '09:00', end_time: '09:30' },
-      { title: 'Sprint Planning', start_time: '10:00', end_time: '11:30' },
-      { title: 'Business Lunch',  start_time: '12:00', end_time: '13:30' },
-      { title: 'Client Call',     start_time: '14:00', end_time: '15:30' },
-      { title: 'Retrospektive',   start_time: '16:00', end_time: '17:00' },
-    ],
-  },
-  {
-    id: 'vollerKalender',
-    label: '🔴 Voller Kalender',
-    events: [
-      { title: 'Strategie-Workshop', start_time: '08:00', end_time: '12:00' },
-      { title: 'Mittagessen',        start_time: '12:00', end_time: '13:00' },
-      { title: 'Präsentation',       start_time: '13:00', end_time: '17:00' },
-      { title: 'Nachbesprechung',    start_time: '17:00', end_time: '18:30' },
-    ],
-  },
-  {
-    id: 'reisetag',
-    label: '✈️ Reisetag',
-    events: [
-      { title: 'Reise / Flug',  start_time: '06:00', end_time: '12:00' },
-      { title: 'Kundentermin',  start_time: '14:00', end_time: '18:00' },
-    ],
-  },
-];
+// Calendar preset events are locale-neutral (times/ids); labels come from t()
+const CALENDAR_PRESET_EVENTS = {
+  entspannt:     [{ title: 'Check-in',          start_time: '09:00', end_time: '09:30' }],
+  meetings:      [
+    { title: 'Standup',         start_time: '09:00', end_time: '09:30' },
+    { title: 'Sprint Planning', start_time: '10:00', end_time: '11:30' },
+    { title: 'Business Lunch',  start_time: '12:00', end_time: '13:30' },
+    { title: 'Client Call',     start_time: '14:00', end_time: '15:30' },
+    { title: 'Retrospective',   start_time: '16:00', end_time: '17:00' },
+  ],
+  vollerKalender:[
+    { title: 'Strategy Workshop', start_time: '08:00', end_time: '12:00' },
+    { title: 'Lunch',             start_time: '12:00', end_time: '13:00' },
+    { title: 'Presentation',      start_time: '13:00', end_time: '17:00' },
+    { title: 'Debrief',           start_time: '17:00', end_time: '18:30' },
+  ],
+  reisetag:      [
+    { title: 'Travel / Flight', start_time: '06:00', end_time: '12:00' },
+    { title: 'Client Meeting',  start_time: '14:00', end_time: '18:00' },
+  ],
+};
 
 // ── Helper ────────────────────────────────────────────────────────
 
@@ -98,13 +61,7 @@ function fmtTime(secs) {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-const MOTIVATIONAL_MESSAGES = [
-  'Exzellent! Du hast heute alles gegeben.',
-  'Stark. Jede Einheit bringt dich näher an dein Ziel.',
-  'Gut gemacht! Konsistenz ist der Schlüssel.',
-  'Das war stark! Dein Körper dankt es dir.',
-  'Klasse! Dein Durchhaltevermögen ist beeindruckend.',
-];
+// Motivational messages now come from translation dictionaries via t('motivational_messages')
 
 function scoreColor(score) {
   if (score >= 70) return 'score-high';
@@ -124,11 +81,14 @@ function calcDayLoad(events) {
   return 'low';
 }
 
-function calcAIAdjustments(events) {
+function calcAIAdjustments(events, t) {
   if (events.length === 0) return null;
   const load = calcDayLoad(events);
   const hasTravel = events.some(ev =>
-    ev.title.toLowerCase().includes('reis') || ev.title.toLowerCase().includes('flug')
+    ev.title.toLowerCase().includes('travel') ||
+    ev.title.toLowerCase().includes('flight') ||
+    ev.title.toLowerCase().includes('reis') ||
+    ev.title.toLowerCase().includes('flug')
   );
   const lunchBlocked = events.some(ev => {
     const [sh] = ev.start_time.split(':').map(Number);
@@ -136,39 +96,31 @@ function calcAIAdjustments(events) {
     return sh <= 12 && eh >= 13;
   });
   if (hasTravel) return {
-    scenario: 'Reisetag erkannt',
-    adjustments: [
-      'Workout auf 20 Min Bodyweight-Training angepasst',
-      'Mahlzeiten auf unterwegs-freundliche Optionen umgestellt',
-      'Fokus auf leichte Energie und Hydration',
-    ],
+    scenario: t('cal_scenarios.travel.scenario'),
+    adjustments: t('cal_scenarios.travel.adjustments'),
     workoutAfter: '20 min', lunchAfter: '13:00',
   };
   if (load === 'high') return {
-    scenario: 'Voller Kalender erkannt',
+    scenario: t('cal_scenarios.high.scenario'),
     adjustments: [
-      'Workout auf Regeneration reduziert (20 Min)',
-      lunchBlocked ? 'Lunch-Lieferung auf 11:30 vorgezogen' : 'Mahlzeiten auf schnelle Optionen optimiert',
-      'Fokus auf mentale Erholung und Schlafqualität',
+      t('cal_scenarios.high.adjustment_workout'),
+      lunchBlocked ? t('cal_scenarios.high.adjustments_lunch_blocked') : t('cal_scenarios.high.adjustments_lunch_free'),
+      t('cal_scenarios.high.adjustment_focus'),
     ],
     workoutAfter: '20 min', lunchAfter: lunchBlocked ? '11:30' : '12:30',
   };
   if (load === 'medium') return {
-    scenario: 'Mehrere Meetings erkannt',
+    scenario: t('cal_scenarios.medium.scenario'),
     adjustments: [
-      'Workout von 55 auf 30 Minuten verkürzt',
-      lunchBlocked ? 'Lunch-Lieferung auf 11:30 vorgezogen' : 'Lunch-Lieferung auf 12:00 angepasst',
-      'Fokus auf Energie und Konzentration',
+      t('cal_scenarios.medium.adjustment_workout'),
+      lunchBlocked ? t('cal_scenarios.medium.adjustments_lunch_blocked') : t('cal_scenarios.medium.adjustments_lunch_free'),
+      t('cal_scenarios.medium.adjustment_focus'),
     ],
     workoutAfter: '30 min', lunchAfter: lunchBlocked ? '11:30' : '12:00',
   };
   return {
-    scenario: 'Entspannter Tag – keine Einschränkungen',
-    adjustments: [
-      'Volles Workout möglich (55 Min)',
-      'Standard-Lieferzeiten beibehalten',
-      'Fokus auf Performance und Kraft',
-    ],
+    scenario: t('cal_scenarios.low.scenario'),
+    adjustments: t('cal_scenarios.low.adjustments'),
     workoutAfter: '55 min', lunchAfter: '12:30',
   };
 }
@@ -202,15 +154,17 @@ const PAIN_AREA_OPTIONS = [
   { id: 'ankle',      label: 'Ankle' },
 ];
 
-const URGENCY_CONFIG = {
-  high:       { label: 'High Priority',   cls: 'urgency-high' },
-  medium:     { label: 'Medium Priority', cls: 'urgency-medium' },
-  supporting: { label: 'Supporting',      cls: 'urgency-supporting' },
+// Urgency labels now come from t('urgency.*') — only CSS classes kept static
+const URGENCY_CLS = {
+  high:       'urgency-high',
+  medium:     'urgency-medium',
+  supporting: 'urgency-supporting',
 };
 
 // ── PainAreaSelector ──────────────────────────────────────────────
 
 function PainAreaSelector({ selectedAreas, onChange }) {
+  const { t } = useLanguage();
   const isSelected = (id) => selectedAreas.some(a => a.area === id);
   const getSeverity = (id) => selectedAreas.find(a => a.area === id)?.severity || 5;
 
@@ -227,9 +181,9 @@ function PainAreaSelector({ selectedAreas, onChange }) {
   };
 
   function severityLabel(v) {
-    if (v <= 3) return 'Mild';
-    if (v <= 6) return 'Moderate';
-    return 'Severe';
+    if (v <= 3) return t('pain.mild');
+    if (v <= 6) return t('pain.moderate');
+    return t('pain.severe');
   }
 
   return (
@@ -275,10 +229,11 @@ function PainAreaSelector({ selectedAreas, onChange }) {
 
 // ── PersonalLearningPanel ─────────────────────────────────────────
 
-const CONFIDENCE_CONFIG = {
-  high:   { label: 'High Confidence', color: '#10b981', bg: '#ecfdf5', icon: '●●●' },
-  medium: { label: 'Medium Confidence', color: '#f59e0b', bg: '#fffbeb', icon: '●●○' },
-  low:    { label: 'Building Data', color: '#94a3b8', bg: '#f8fafc', icon: '●○○' },
+// Confidence colors/icons are static; labels come from t('learning.confidence_*')
+const CONFIDENCE_STYLE = {
+  high:   { color: '#10b981', bg: '#ecfdf5', icon: '●●●' },
+  medium: { color: '#f59e0b', bg: '#fffbeb', icon: '●●○' },
+  low:    { color: '#94a3b8', bg: '#f8fafc', icon: '●○○' },
 };
 
 const PATTERN_ICONS = {
@@ -293,11 +248,13 @@ const PATTERN_ICONS = {
 
 function PersonalLearningPanel({ learningData }) {
   const [expanded, setExpanded] = React.useState(null);
+  const { t } = useLanguage();
 
   if (!learningData) return null;
 
   const { confidence_level, total_days_analyzed, learned_patterns, has_sufficient_data } = learningData;
-  const conf = CONFIDENCE_CONFIG[confidence_level] || CONFIDENCE_CONFIG.low;
+  const conf = CONFIDENCE_STYLE[confidence_level] || CONFIDENCE_STYLE.low;
+  const confLabel = t(`learning.confidence_${confidence_level}`) || t('learning.confidence_low');
 
   if (!has_sufficient_data) {
     return (
@@ -305,16 +262,15 @@ function PersonalLearningPanel({ learningData }) {
         <div className="plp-header">
           <span className="plp-brain-icon">🧠</span>
           <div>
-            <div className="plp-title">What the AI Learned About You</div>
-            <div className="plp-subtitle">Personal behavior analysis</div>
+            <div className="plp-title">{t('learning.title')}</div>
+            <div className="plp-subtitle">{t('learning.sub')}</div>
           </div>
           <div className="plp-conf-badge" style={{ background: conf.bg, color: conf.color }}>
-            {conf.icon} {conf.label}
+            {conf.icon} {confLabel}
           </div>
         </div>
         <div className="plp-empty-state">
-          The AI needs more data before it can learn your personal patterns.
-          Complete <strong>{Math.max(0, 7 - total_days_analyzed)}</strong> more days to unlock your first insights.
+          {t('learning.empty', { days: Math.max(0, 7 - total_days_analyzed) })}
         </div>
       </div>
     );
@@ -325,18 +281,16 @@ function PersonalLearningPanel({ learningData }) {
       <div className="plp-header">
         <span className="plp-brain-icon">🧠</span>
         <div>
-          <div className="plp-title">What the AI Learned About You</div>
-          <div className="plp-subtitle">{total_days_analyzed} days analyzed</div>
+          <div className="plp-title">{t('learning.title')}</div>
+          <div className="plp-subtitle">{total_days_analyzed} {t('progress.trends_sub').split(' ')[0]}</div>
         </div>
         <div className="plp-conf-badge" style={{ background: conf.bg, color: conf.color }}>
-          {conf.icon} {conf.label}
+          {conf.icon} {confLabel}
         </div>
       </div>
 
       {learned_patterns.length === 0 ? (
-        <div className="plp-empty-state">
-          Not enough behavioral variance detected yet. Keep logging your days.
-        </div>
+        <div className="plp-empty-state">{t('learning.no_variance')}</div>
       ) : (
         <div className="plp-patterns">
           {learned_patterns.map((p, i) => (
@@ -361,11 +315,11 @@ function PersonalLearningPanel({ learningData }) {
               {expanded === i && (
                 <div className="plp-pattern-body">
                   <div className="plp-evidence">
-                    <span className="plp-evidence-label">Evidence</span>
+                    <span className="plp-evidence-label">{t('learning.evidence')}</span>
                     <span>{p.evidence}</span>
                   </div>
                   <div className="plp-action">
-                    <span className="plp-action-label">Recommended action</span>
+                    <span className="plp-action-label">{t('learning.action')}</span>
                     <span>{p.recommended_action}</span>
                   </div>
                 </div>
@@ -381,6 +335,7 @@ function PersonalLearningPanel({ learningData }) {
 // ── PreferenceInsightsPanel ───────────────────────────────────────
 
 function PreferenceInsightsPanel({ preferenceData }) {
+  const { t } = useLanguage();
   if (!preferenceData) return null;
 
   const {
@@ -397,7 +352,8 @@ function PreferenceInsightsPanel({ preferenceData }) {
     recommendation_boosts = [],
   } = preferenceData;
 
-  const conf = CONFIDENCE_CONFIG[confidence_level] || CONFIDENCE_CONFIG.low;
+  const conf = CONFIDENCE_STYLE[confidence_level] || CONFIDENCE_STYLE.low;
+  const confLabel = t(`learning.confidence_${confidence_level}`) || t('learning.confidence_low');
   const hasData = total_decisions_analyzed >= 7;
 
   if (!hasData) {
@@ -406,15 +362,15 @@ function PreferenceInsightsPanel({ preferenceData }) {
         <div className="pip-header">
           <span className="pip-icon">❤️</span>
           <div>
-            <div className="pip-title">What the AI Knows You Like</div>
-            <div className="pip-subtitle">Preference learning</div>
+            <div className="pip-title">{t('preferences.title')}</div>
+            <div className="pip-subtitle">{t('preferences.sub')}</div>
           </div>
           <div className="plp-conf-badge" style={{ background: conf.bg, color: conf.color }}>
-            {conf.icon} {conf.label}
+            {conf.icon} {confLabel}
           </div>
         </div>
         <div className="plp-empty-state">
-          Complete <strong>{Math.max(0, 7 - total_decisions_analyzed)}</strong> more days to unlock preference insights.
+          {t('preferences.empty', { days: Math.max(0, 7 - total_decisions_analyzed) })}
         </div>
       </div>
     );
@@ -425,34 +381,32 @@ function PreferenceInsightsPanel({ preferenceData }) {
       <div className="pip-header">
         <span className="pip-icon">❤️</span>
         <div>
-          <div className="pip-title">What the AI Knows You Like</div>
+          <div className="pip-title">{t('preferences.title')}</div>
           <div className="pip-subtitle">{total_decisions_analyzed} decisions analyzed</div>
         </div>
         <div className="plp-conf-badge" style={{ background: conf.bg, color: conf.color }}>
-          {conf.icon} {conf.label}
+          {conf.icon} {confLabel}
         </div>
       </div>
 
       <div className="pip-sections">
-        {/* Workout Preferences */}
         {(preferred_workout_types.length > 0 || disliked_workout_types.length > 0) && (
           <div className="pip-section">
-            <div className="pip-section-label">Workout Preferences</div>
+            <div className="pip-section-label">{t('preferences.workout_prefs')}</div>
             <div className="pip-tags-row">
-              {preferred_workout_types.map(t => (
-                <span key={t} className="pip-tag pip-tag-liked">{t.replace(/_/g,' ')}</span>
+              {preferred_workout_types.map(type => (
+                <span key={type} className="pip-tag pip-tag-liked">{type.replace(/_/g,' ')}</span>
               ))}
-              {disliked_workout_types.map(t => (
-                <span key={t} className="pip-tag pip-tag-disliked">{t.replace(/_/g,' ')}</span>
+              {disliked_workout_types.map(type => (
+                <span key={type} className="pip-tag pip-tag-disliked">{type.replace(/_/g,' ')}</span>
               ))}
             </div>
           </div>
         )}
 
-        {/* Schedule Preferences */}
         {(preferred_workout_time || preferred_duration_bucket) && (
           <div className="pip-section">
-            <div className="pip-section-label">Schedule Preferences</div>
+            <div className="pip-section-label">{t('preferences.schedule_prefs')}</div>
             <div className="pip-chips-row">
               {preferred_workout_time && (
                 <span className="pip-chip">🕐 {preferred_workout_time}</span>
@@ -464,13 +418,12 @@ function PreferenceInsightsPanel({ preferenceData }) {
           </div>
         )}
 
-        {/* Meal Preferences */}
         {(preferred_delivery_location || preferred_meal_categories.length > 0) && (
           <div className="pip-section">
-            <div className="pip-section-label">Meal Preferences</div>
+            <div className="pip-section-label">{t('preferences.meal_prefs')}</div>
             <div className="pip-chips-row">
               {preferred_delivery_location && (
-                <span className="pip-chip">📦 {preferred_delivery_location} delivery</span>
+                <span className="pip-chip">📦 {preferred_delivery_location} {t('preferences.delivery')}</span>
               )}
               {preferred_meal_categories.slice(0, 3).map(c => (
                 <span key={c} className="pip-chip">🍽 {c}</span>
@@ -479,20 +432,18 @@ function PreferenceInsightsPanel({ preferenceData }) {
           </div>
         )}
 
-        {/* Coaching Style */}
         {preferred_coaching_style && (
           <div className="pip-section">
-            <div className="pip-section-label">Coaching Preferences</div>
+            <div className="pip-section-label">{t('preferences.coaching_prefs')}</div>
             <div className="pip-chips-row">
-              <span className="pip-chip">💬 {preferred_coaching_style} coaching</span>
+              <span className="pip-chip">💬 {preferred_coaching_style} {t('preferences.coaching')}</span>
             </div>
           </div>
         )}
 
-        {/* Insights */}
         {preference_insights.length > 0 && (
           <div className="pip-section">
-            <div className="pip-section-label">Key Insights</div>
+            <div className="pip-section-label">{t('preferences.key_insights')}</div>
             <ul className="pip-insights-list">
               {preference_insights.slice(0, 4).map((ins, i) => (
                 <li key={i} className="pip-insight-item">{ins}</li>
@@ -529,22 +480,20 @@ function CollapsibleSection({ title, icon, eyebrow, children, defaultOpen = fals
 // ── TodayMissionHero ──────────────────────────────────────────────
 
 function TodayMissionHero({ dr, profile, adherenceData }) {
+  const { t } = useLanguage();
+
   const missionTitle =
     dr.why_this_matters?.todays_priority ||
-    (dr.day_type === 'recovery'    ? 'Active Recovery & Restoration'
-   : dr.day_type === 'performance' ? 'Maximum Performance Day'
-   :                                 'Consistent Progress & Health');
+    (dr.day_type === 'recovery'    ? t('mission.default_recovery')
+   : dr.day_type === 'performance' ? t('mission.default_performance')
+   :                                 t('mission.default_normal'));
 
   const explanation = dr.coaching_message || dr.explanation ||
-    'Your AI has analyzed today\'s context and built your optimal plan.';
+    t('mission.eyebrow');
 
   const impactChips = (dr.health_priorities || []).slice(0, 3).map(p => p.human_label);
   if (impactChips.length === 0) {
-    const defaults = {
-      performance: ['More energy', 'Build strength', 'Improve focus'],
-      recovery:    ['Reduce tension', 'Improve sleep', 'Mental reset'],
-      normal:      ['Build consistency', 'Improve fitness', 'Feel better'],
-    };
+    const defaults = t('mission.defaults');
     impactChips.push(...(defaults[dr.day_type] || defaults.normal));
   }
 
@@ -553,28 +502,28 @@ function TodayMissionHero({ dr, profile, adherenceData }) {
 
   return (
     <div className={`tmh-hero tmh-${dr.day_type}`}>
-      <div className="tmh-eyebrow">🤖 Today's Mission</div>
+      <div className="tmh-eyebrow">{t('mission.eyebrow')}</div>
       <div className="tmh-title">{missionTitle}</div>
       <div className="tmh-explanation">{explanation}</div>
 
       <div className="tmh-meta-row">
         <div className="tmh-meta-chip">
-          <span>{DAY_LABELS[dr.day_type]} Day</span>
+          <span>{t(`day_labels.${dr.day_type}`)} {t('mission.day_chip')}</span>
         </div>
         <div className="tmh-meta-chip">
-          <span>⚡ Recovery {dr.recovery_score}</span>
+          <span>⚡ {t('mission.recovery_chip')} {dr.recovery_score}</span>
         </div>
         <div className="tmh-meta-chip">
           <span>🎯 {profile.ziel}</span>
         </div>
         {streak > 0 && (
           <div className="tmh-meta-chip tmh-streak-chip">
-            <span>🔥 {streak} day streak</span>
+            <span>🔥 {streak} {t('mission.streak_chip')}</span>
           </div>
         )}
         {cyclePhase && cyclePhase !== 'unknown' && (
           <span className={`cycle-phase-badge ${cyclePhase} tmh-cycle-badge`}>
-            {CYCLE_PHASE_LABELS[cyclePhase]}
+            {t(`cycle_phase_labels.${cyclePhase}`)}
           </span>
         )}
       </div>
@@ -595,7 +544,7 @@ function TodayMissionHero({ dr, profile, adherenceData }) {
       )}
 
       <div className="tmh-impact-section">
-        <div className="tmh-impact-label">Expected Impact</div>
+        <div className="tmh-impact-label">{t('mission.impact_label')}</div>
         <div className="tmh-impact-chips">
           {impactChips.map((chip, i) => (
             <span key={i} className="tmh-impact-chip">✓ {chip}</span>
@@ -609,6 +558,7 @@ function TodayMissionHero({ dr, profile, adherenceData }) {
 // ── GoalProgressKPI ───────────────────────────────────────────────
 
 function GoalProgressKPI({ adherenceData }) {
+  const { t } = useLanguage();
   const a = adherenceData?.adherence;
   const s = adherenceData?.streaks;
   const days    = a?.total_days_tracked ?? 0;
@@ -620,8 +570,8 @@ function GoalProgressKPI({ adherenceData }) {
       <div className="gp-kpi gp-start">
         <span className="gp-kpi-icon">🎯</span>
         <div className="gp-kpi-text">
-          <div className="gp-kpi-value">Day 1</div>
-          <div className="gp-kpi-label">Start your journey — log your first outcome today</div>
+          <div className="gp-kpi-value">{t('goal_kpi.day_one')}</div>
+          <div className="gp-kpi-label">{t('goal_kpi.day_one_label')}</div>
         </div>
       </div>
     );
@@ -629,9 +579,9 @@ function GoalProgressKPI({ adherenceData }) {
 
   const isGood = overall >= 80;
   const isWarn = overall >= 60 && overall < 80;
-  const status    = isGood ? 'On Track' : isWarn ? 'Slightly Behind' : 'Needs Focus';
-  const statusCls = isGood ? 'gp-good'  : isWarn ? 'gp-warn'        : 'gp-risk';
-  const badge     = isGood ? '✓'        : isWarn ? '⚠'              : '↓';
+  const status    = isGood ? t('goal_kpi.on_track') : isWarn ? t('goal_kpi.slightly_behind') : t('goal_kpi.needs_focus');
+  const statusCls = isGood ? 'gp-good'  : isWarn ? 'gp-warn' : 'gp-risk';
+  const badge     = isGood ? '✓'        : isWarn ? '⚠'       : '↓';
 
   return (
     <div className={`gp-kpi ${statusCls}`}>
@@ -641,7 +591,7 @@ function GoalProgressKPI({ adherenceData }) {
           {Math.round(overall)}%
           <span className="gp-kpi-status"> {status}</span>
         </div>
-        <div className="gp-kpi-label">Goal Progress · {days} days · {streak > 0 ? `🔥 ${streak} streak` : 'No streak yet'}</div>
+        <div className="gp-kpi-label">Goal Progress · {days} {t('goal_kpi.days')} · {streak > 0 ? `🔥 ${streak} streak` : t('goal_kpi.no_streak')}</div>
       </div>
       <span className="gp-kpi-badge">{badge}</span>
     </div>
@@ -651,6 +601,7 @@ function GoalProgressKPI({ adherenceData }) {
 // ── AutopilotScore ────────────────────────────────────────────────
 
 function AutopilotScore({ adherenceData }) {
+  const { t } = useLanguage();
   const a = adherenceData?.adherence;
   const s = adherenceData?.streaks;
 
@@ -659,8 +610,8 @@ function AutopilotScore({ adherenceData }) {
       <div className="aps-card">
         <div className="aps-header">
           <div>
-            <div className="aps-title">Autopilot Score</div>
-            <div className="aps-interpretation">Complete your first day to unlock your score.</div>
+            <div className="aps-title">{t('autopilot.title')}</div>
+            <div className="aps-interpretation">{t('autopilot.empty')}</div>
           </div>
           <div className="aps-score-circle aps-empty"><span className="aps-num">—</span></div>
         </div>
@@ -678,16 +629,16 @@ function AutopilotScore({ adherenceData }) {
   const score = Math.min(100, base + streakBonus);
   const cls   = score >= 75 ? 'aps-high' : score >= 50 ? 'aps-mid' : 'aps-low';
   const interpretation =
-    score >= 80 ? 'Your health habits are becoming automatic.' :
-    score >= 60 ? 'Good momentum — keep building consistency.' :
-    score >= 40 ? 'You\'re establishing the foundation.' :
-                  'Starting to build healthy habits.';
+    score >= 80 ? t('autopilot.great') :
+    score >= 60 ? t('autopilot.good')  :
+    score >= 40 ? t('autopilot.building') :
+                  t('autopilot.starting');
 
   return (
     <div className="aps-card">
       <div className="aps-header">
         <div>
-          <div className="aps-title">Autopilot Score</div>
+          <div className="aps-title">{t('autopilot.title')}</div>
           <div className="aps-interpretation">{interpretation}</div>
         </div>
         <div className={`aps-score-circle ${cls}`}>
@@ -700,19 +651,19 @@ function AutopilotScore({ adherenceData }) {
       </div>
       <div className="aps-breakdown">
         {[
-          { label: 'Workout', val: a.workout_adherence, weight: 40 },
-          { label: 'Meals',   val: a.meal_adherence,    weight: 30 },
-          { label: 'Sleep',   val: a.sleep_adherence,   weight: 30 },
+          { key: 'workout', val: a.workout_adherence },
+          { key: 'meals',   val: a.meal_adherence    },
+          { key: 'sleep',   val: a.sleep_adherence   },
         ].map(item => (
-          <div key={item.label} className="aps-bd-item">
-            <span className="aps-bd-label">{item.label}</span>
+          <div key={item.key} className="aps-bd-item">
+            <span className="aps-bd-label">{t(`autopilot.${item.key}`)}</span>
             <div className="aps-bd-bar">
               <div className="aps-bd-fill" style={{ width: `${item.val}%` }} />
             </div>
             <span className="aps-bd-val">{Math.round(item.val)}%</span>
           </div>
         ))}
-        {streak > 0 && <div className="aps-streak-bonus">🔥 +{streakBonus} streak bonus applied</div>}
+        {streak > 0 && <div className="aps-streak-bonus">🔥 +{streakBonus} {t('autopilot.streak_bonus')}</div>}
       </div>
     </div>
   );
@@ -722,6 +673,7 @@ function AutopilotScore({ adherenceData }) {
 
 function AIHealthSummaryCard({ message, profession, occProfile, priorities, painAreas }) {
   const [expanded, setExpanded] = useState(false);
+  const { t } = useLanguage();
   if (!message && !occProfile) return null;
 
   const risks         = occProfile?.health_risks?.slice(0, 3) || [];
@@ -732,7 +684,7 @@ function AIHealthSummaryCard({ message, profession, occProfile, priorities, pain
       <div className="ahs-header">
         <span className="ahs-icon">⚕</span>
         <div>
-          <div className="ahs-title">AI Health Summary</div>
+          <div className="ahs-title">{t('health_summary.title')}</div>
           {profession && <div className="ahs-profession">{profession}</div>}
         </div>
       </div>
@@ -740,7 +692,7 @@ function AIHealthSummaryCard({ message, profession, occProfile, priorities, pain
       <div className="ahs-body">
         {risks.length > 0 && (
           <div className="ahs-col">
-            <div className="ahs-col-label">Risks Detected</div>
+            <div className="ahs-col-label">{t('health_summary.risks')}</div>
             {risks.map((r, i) => (
               <div key={i} className="ahs-risk-item">
                 <span className="ahs-risk-dot" />
@@ -751,7 +703,7 @@ function AIHealthSummaryCard({ message, profession, occProfile, priorities, pain
         )}
         {topPriorities.length > 0 && (
           <div className="ahs-col">
-            <div className="ahs-col-label">Today's Focus</div>
+            <div className="ahs-col-label">{t('health_summary.focus')}</div>
             {topPriorities.map((p, i) => (
               <div key={i} className="ahs-priority-item">
                 <span className="ahs-check">✓</span>
@@ -763,7 +715,7 @@ function AIHealthSummaryCard({ message, profession, occProfile, priorities, pain
       </div>
 
       <button className="ahs-expand-btn" onClick={() => setExpanded(e => !e)}>
-        {expanded ? 'Hide Full Analysis ▲' : 'Read Full Analysis ▼'}
+        {expanded ? t('health_summary.hide') : t('health_summary.read_more')}
       </button>
 
       {expanded && (
@@ -794,6 +746,7 @@ function AIHealthSummaryCard({ message, profession, occProfile, priorities, pain
 // ── HealthPriorityVisual ──────────────────────────────────────────
 
 function HealthPriorityVisual({ priorities }) {
+  const { t } = useLanguage();
   if (!priorities || priorities.length === 0) return null;
   const top     = priorities.slice(0, 4);
   const maxRank = top.length;
@@ -802,17 +755,17 @@ function HealthPriorityVisual({ priorities }) {
     <div className="hpv-card">
       <div className="hpv-header">
         <span>🎯</span>
-        <div className="hpv-title">Today's Health Mission</div>
+        <div className="hpv-title">{t('health_priority.title')}</div>
       </div>
       <div className="hpv-list">
         {top.map((p, i) => {
           const barWidth = Math.round(((maxRank - i) / maxRank) * 100);
-          const uc = URGENCY_CONFIG[p.urgency] || URGENCY_CONFIG.supporting;
+          const cls = URGENCY_CLS[p.urgency] || URGENCY_CLS.supporting;
           return (
-            <div key={i} className={`hpv-item ${uc.cls}`}>
+            <div key={i} className={`hpv-item ${cls}`}>
               <div className="hpv-item-header">
-                <span className="hpv-rank">Priority {p.rank}</span>
-                <span className={`hpv-urgency-badge ${uc.cls}`}>{uc.label}</span>
+                <span className="hpv-rank">{t('health_priority.priority', { rank: p.rank })}</span>
+                <span className={`hpv-urgency-badge ${cls}`}>{t(`urgency.${p.urgency}`)}</span>
               </div>
               <div className="hpv-label">{p.human_label}</div>
               <div className="hpv-bar-wrap">
@@ -831,12 +784,13 @@ function HealthPriorityVisual({ priorities }) {
 
 function CausalChainCard({ data, profession, dr }) {
   const [showBenefits, setShowBenefits] = useState(false);
+  const { t } = useLanguage();
   if (!data) return null;
 
   const chain = [
     profession || 'Professional',
     ...(data.risks_detected?.slice(0, 2) || []),
-    data.todays_priority || `${DAY_LABELS[dr?.day_type] || 'Optimal'} workout selected`,
+    data.todays_priority || `${t(`day_labels.${dr?.day_type}`) || 'Optimal'} workout selected`,
   ];
 
   return (
@@ -844,8 +798,8 @@ function CausalChainCard({ data, profession, dr }) {
       <div className="causal-header">
         <span className="causal-icon">🔗</span>
         <div>
-          <div className="causal-title">Why This Training</div>
-          <div className="causal-sub">The reasoning chain behind today's plan</div>
+          <div className="causal-title">{t('causal.title')}</div>
+          <div className="causal-sub">{t('causal.sub')}</div>
         </div>
       </div>
 
@@ -861,18 +815,18 @@ function CausalChainCard({ data, profession, dr }) {
       </div>
 
       <button className="causal-benefits-btn" onClick={() => setShowBenefits(b => !b)}>
-        Expected Benefits {showBenefits ? '▲' : '▼'}
+        {t('causal.benefits_btn')} {showBenefits ? '▲' : '▼'}
       </button>
 
       {showBenefits && (
         <div className="causal-benefits">
           {[
-            { period: 'Today',      items: (data.physiological_adaptations || []).slice(0, 2) },
-            { period: '30 Days',    items: (data.work_performance_benefits?.benefits || []).slice(0, 2) },
-            { period: '12 Months',  items: (data.long_term_benefits || []).slice(0, 2) },
-          ].map(({ period, items }) => (
+            { key: 'today',    period: t('causal.today'),     items: (data.physiological_adaptations || []).slice(0, 2) },
+            { key: '30d',      period: t('causal.days_30'),   items: (data.work_performance_benefits?.benefits || []).slice(0, 2) },
+            { key: '12m',      period: t('causal.months_12'), items: (data.long_term_benefits || []).slice(0, 2) },
+          ].map(({ key, period, items }) => (
             items.length > 0 && (
-              <div key={period} className="causal-benefit-col">
+              <div key={key} className="causal-benefit-col">
                 <div className="causal-benefit-period">{period}</div>
                 {items.map((item, i) => (
                   <div key={i} className="causal-benefit-item">✓ {item}</div>
@@ -885,7 +839,7 @@ function CausalChainCard({ data, profession, dr }) {
 
       {data.what_if_ignored?.educational_note && (
         <details className="causal-full-details">
-          <summary>What if this is ignored?</summary>
+          <summary>{t('causal.ignored')}</summary>
           <p className="causal-ignored-note">{data.what_if_ignored.educational_note}</p>
         </details>
       )}
@@ -896,13 +850,15 @@ function CausalChainCard({ data, profession, dr }) {
 // ── AIPersonalizationJourney ──────────────────────────────────────
 
 function AIPersonalizationJourney({ adherenceData }) {
+  const { t } = useLanguage();
   const days = adherenceData?.adherence?.total_days_tracked ?? 0;
+  const levelDefs = t('journey.levels');
 
   const levels = [
-    { minDays: 0,  level: 1, label: 'Learning',      desc: 'Collecting your behavioral data',     icon: '📡' },
-    { minDays: 7,  level: 2, label: 'Understanding',  desc: 'Detecting your personal patterns',    icon: '🔍' },
-    { minDays: 14, level: 3, label: 'Personalizing',  desc: 'Adapting recommendations to you',    icon: '🎯' },
-    { minDays: 30, level: 4, label: 'Autopilot',      desc: 'Fully optimized for your profile',   icon: '🚀' },
+    { minDays: 0,  level: 1, label: levelDefs[0]?.label, desc: levelDefs[0]?.desc, icon: '📡' },
+    { minDays: 7,  level: 2, label: levelDefs[1]?.label, desc: levelDefs[1]?.desc, icon: '🔍' },
+    { minDays: 14, level: 3, label: levelDefs[2]?.label, desc: levelDefs[2]?.desc, icon: '🎯' },
+    { minDays: 30, level: 4, label: levelDefs[3]?.label, desc: levelDefs[3]?.desc, icon: '🚀' },
   ];
 
   const currentLevel = levels.reduce((curr, l) => days >= l.minDays ? l : curr, levels[0]);
@@ -910,13 +866,14 @@ function AIPersonalizationJourney({ adherenceData }) {
   const progressPct  = nextLevel
     ? Math.round(((days - currentLevel.minDays) / (nextLevel.minDays - currentLevel.minDays)) * 100)
     : 100;
+  const remaining = nextLevel ? nextLevel.minDays - days : 0;
 
   return (
     <div className="apj-card">
       <div className="apj-header">
         <span>🤖</span>
         <div>
-          <span className="apj-title">AI Personalization Journey</span>
+          <span className="apj-title">{t('journey.title')}</span>
           <span className="apj-current"> · Level {currentLevel.level}: {currentLevel.label}</span>
         </div>
       </div>
@@ -924,7 +881,7 @@ function AIPersonalizationJourney({ adherenceData }) {
       {nextLevel ? (
         <div className="apj-progress-row">
           <span className="apj-progress-label">
-            Day {days} · {nextLevel.minDays - days} day{nextLevel.minDays - days !== 1 ? 's' : ''} to Level {nextLevel.level}
+            {t('journey.day_progress', { day: days, remaining, next: nextLevel.level, plural: remaining !== 1 ? 's' : '' })}
           </span>
           <div className="apj-progress-bar">
             <div className="apj-progress-fill" style={{ width: `${progressPct}%` }} />
@@ -932,15 +889,15 @@ function AIPersonalizationJourney({ adherenceData }) {
         </div>
       ) : (
         <div className="apj-progress-row">
-          <span className="apj-progress-label">Level 4 reached — full personalization active</span>
+          <span className="apj-progress-label">{t('journey.level4_reached')}</span>
           <div className="apj-progress-bar"><div className="apj-progress-fill" style={{ width: '100%' }} /></div>
         </div>
       )}
 
       <div className="apj-levels">
         {levels.map((l) => {
-          const reached    = days >= l.minDays;
-          const isCurrent  = l.level === currentLevel.level;
+          const reached   = days >= l.minDays;
+          const isCurrent = l.level === currentLevel.level;
           return (
             <div key={l.level} className={`apj-level ${reached ? 'apj-reached' : 'apj-future'} ${isCurrent ? 'apj-current' : ''}`}>
               <div className="apj-level-icon">{l.icon}</div>
@@ -949,7 +906,7 @@ function AIPersonalizationJourney({ adherenceData }) {
                 <div className="apj-level-desc">{l.desc}</div>
               </div>
               {reached && !isCurrent && <span className="apj-done">✓</span>}
-              {isCurrent && <span className="apj-badge">Current</span>}
+              {isCurrent && <span className="apj-badge">{t('journey.current_badge')}</span>}
             </div>
           );
         })}
@@ -961,13 +918,14 @@ function AIPersonalizationJourney({ adherenceData }) {
 // ── HealthAdvisorPanel ────────────────────────────────────────────
 
 function HealthAdvisorPanel({ message, profession }) {
+  const { t } = useLanguage();
   if (!message) return null;
   return (
     <div className="health-advisor-panel">
       <div className="hap-header">
         <span className="hap-icon">⚕</span>
         <div>
-          <div className="hap-title">AI Health Advisor</div>
+          <div className="hap-title">{t('health_advisor.title')}</div>
           {profession && <div className="hap-sub">{profession}</div>}
         </div>
       </div>
@@ -979,19 +937,20 @@ function HealthAdvisorPanel({ message, profession }) {
 // ── OccupationalRiskCard ──────────────────────────────────────────
 
 function OccupationalRiskCard({ occProfile, painAreas }) {
+  const { t } = useLanguage();
   if (!occProfile) return null;
   return (
     <div className="occ-risk-card">
       <div className="orc-header">
         <span className="orc-icon">🏢</span>
         <div>
-          <div className="orc-title">Your Work Profile</div>
+          <div className="orc-title">{t('occ_risk.work_profile')}</div>
           <div className="orc-profession">{occProfile.profession_display}</div>
         </div>
       </div>
 
       <div className="orc-demands">
-        <div className="orc-section-label">Work Demands</div>
+        <div className="orc-section-label">{t('occ_risk.work_demands')}</div>
         <div className="orc-demands-list">
           {occProfile.work_demands.slice(0, 3).map((d, i) => (
             <span key={i} className="orc-demand-chip">{d}</span>
@@ -1000,7 +959,7 @@ function OccupationalRiskCard({ occProfile, painAreas }) {
       </div>
 
       <div className="orc-risks">
-        <div className="orc-section-label">Health Risks Detected</div>
+        <div className="orc-section-label">{t('occ_risk.risks_detected')}</div>
         {occProfile.health_risks.slice(0, 4).map((r, i) => (
           <div key={i} className="orc-risk-item">
             <span className="orc-risk-dot" />
@@ -1011,7 +970,7 @@ function OccupationalRiskCard({ occProfile, painAreas }) {
 
       {painAreas && painAreas.length > 0 && (
         <div className="orc-pain-areas">
-          <div className="orc-section-label">Reported Pain Areas</div>
+          <div className="orc-section-label">{t('occ_risk.pain_areas')}</div>
           <div className="orc-pain-chips">
             {painAreas.map((p, i) => (
               <span
@@ -1031,24 +990,25 @@ function OccupationalRiskCard({ occProfile, painAreas }) {
 // ── HealthPriorityStack ───────────────────────────────────────────
 
 function HealthPriorityStack({ priorities }) {
+  const { t } = useLanguage();
   if (!priorities || priorities.length === 0) return null;
   return (
     <div className="health-priority-stack">
       <div className="hps-header">
         <span className="hps-icon">🎯</span>
-        <div className="hps-title">Your Health Priorities</div>
+        <div className="hps-title">{t('health_stack.title')}</div>
       </div>
       <div className="hps-list">
         {priorities.map((p, i) => {
-          const uc = URGENCY_CONFIG[p.urgency] || URGENCY_CONFIG.supporting;
+          const cls = URGENCY_CLS[p.urgency] || URGENCY_CLS.supporting;
           return (
-            <div key={i} className={`hps-item ${uc.cls}`}>
+            <div key={i} className={`hps-item ${cls}`}>
               <div className="hps-rank">#{p.rank}</div>
               <div className="hps-content">
                 <div className="hps-label">{p.human_label}</div>
                 <div className="hps-reason">{p.reason}</div>
               </div>
-              <span className={`hps-urgency-badge ${uc.cls}`}>{uc.label}</span>
+              <span className={`hps-urgency-badge ${cls}`}>{t(`urgency.${p.urgency}`)}</span>
             </div>
           );
         })}
@@ -1061,21 +1021,23 @@ function HealthPriorityStack({ priorities }) {
 
 function WhyThisMattersCard({ data }) {
   const [openSection, setOpenSection] = useState(null);
+  const { t } = useLanguage();
   if (!data) return null;
 
   const toggle = (key) => setOpenSection(s => s === key ? null : key);
+  const sec = t('why_matters.sections');
 
   const sections = [
     {
       key: 'work_profile',
       icon: '🏢',
-      title: 'Your Work Profile',
+      title: sec.work_profile,
       content: <p className="wtm-text">{data.work_profile_summary}</p>,
     },
     {
       key: 'risks',
       icon: '⚠',
-      title: 'Health Risks Detected',
+      title: sec.risks,
       content: (
         <ul className="wtm-list">
           {data.risks_detected.map((r, i) => <li key={i}>{r}</li>)}
@@ -1085,7 +1047,7 @@ function WhyThisMattersCard({ data }) {
     {
       key: 'priority',
       icon: '🎯',
-      title: "Today's Priority",
+      title: sec.priority,
       content: (
         <>
           <div className="wtm-priority-label">{data.todays_priority}</div>
@@ -1096,7 +1058,7 @@ function WhyThisMattersCard({ data }) {
     {
       key: 'body',
       icon: '🔬',
-      title: 'What Happens Inside Your Body',
+      title: sec.body,
       content: (
         <ul className="wtm-list">
           {data.physiological_adaptations.map((a, i) => <li key={i}>{a}</li>)}
@@ -1106,7 +1068,7 @@ function WhyThisMattersCard({ data }) {
     {
       key: 'work',
       icon: '💼',
-      title: 'How This Helps You At Work',
+      title: sec.work,
       content: (
         <>
           <div className="wtm-work-profession">{data.work_performance_benefits.profession_display}</div>
@@ -1124,7 +1086,7 @@ function WhyThisMattersCard({ data }) {
     {
       key: 'longterm',
       icon: '📈',
-      title: 'Long-Term Health Impact',
+      title: sec.longterm,
       content: (
         <ul className="wtm-list">
           {data.long_term_benefits.map((b, i) => <li key={i}>{b}</li>)}
@@ -1134,12 +1096,12 @@ function WhyThisMattersCard({ data }) {
     {
       key: 'ignored',
       icon: '❗',
-      title: 'What Happens If This Is Ignored?',
+      title: sec.ignored,
       content: (
         <>
           {data.what_if_ignored.short_term.length > 0 && (
             <>
-              <div className="wtm-ignored-sub">In the Short Term</div>
+              <div className="wtm-ignored-sub">{t('why_matters.short_term')}</div>
               <ul className="wtm-list wtm-ignored-list">
                 {data.what_if_ignored.short_term.map((s, i) => <li key={i}>{s}</li>)}
               </ul>
@@ -1147,7 +1109,7 @@ function WhyThisMattersCard({ data }) {
           )}
           {data.what_if_ignored.long_term.length > 0 && (
             <>
-              <div className="wtm-ignored-sub">Over the Long Term</div>
+              <div className="wtm-ignored-sub">{t('why_matters.long_term')}</div>
               <ul className="wtm-list wtm-ignored-list">
                 {data.what_if_ignored.long_term.map((l, i) => <li key={i}>{l}</li>)}
               </ul>
@@ -1163,8 +1125,8 @@ function WhyThisMattersCard({ data }) {
     <div className="why-this-matters-card">
       <div className="wtm-header">
         <span className="wtm-header-icon">💡</span>
-        <div className="wtm-header-title">Why This Training Matters</div>
-        <div className="wtm-header-sub">Your personalised health intervention explained</div>
+        <div className="wtm-header-title">{t('why_matters.title')}</div>
+        <div className="wtm-header-sub">{t('why_matters.sub')}</div>
       </div>
       <div className="wtm-sections">
         {sections.map(sec => (
@@ -1187,13 +1149,14 @@ function WhyThisMattersCard({ data }) {
 // ── Sub-components ────────────────────────────────────────────────
 
 function ScoreDriversCard({ drivers }) {
+  const { t } = useLanguage();
   if (!drivers) return null;
   return (
     <div className="drivers-card">
-      <div className="drivers-title">Warum diese Entscheidung?</div>
+      <div className="drivers-title">{t('score_drivers.title')}</div>
       <div className="drivers-grid">
         <div className="drivers-col">
-          <div className="drivers-col-head positive-head">Positive Faktoren</div>
+          <div className="drivers-col-head positive-head">{t('score_drivers.positive')}</div>
           {drivers.positive.length === 0
             ? <div className="driver-empty">–</div>
             : drivers.positive.map((f, i) => (
@@ -1204,7 +1167,7 @@ function ScoreDriversCard({ drivers }) {
               ))}
         </div>
         <div className="drivers-col">
-          <div className="drivers-col-head negative-head">Negative Faktoren</div>
+          <div className="drivers-col-head negative-head">{t('score_drivers.negative')}</div>
           {drivers.negative.length === 0
             ? <div className="driver-empty">–</div>
             : drivers.negative.map((f, i) => (
@@ -1220,13 +1183,14 @@ function ScoreDriversCard({ drivers }) {
 }
 
 function CyclePhasePanel({ phase }) {
-  const explanation = CYCLE_PHASE_EXPLANATIONS[phase];
-  if (!explanation) return null;
+  const { t } = useLanguage();
+  const explanation = t(`cycle_phase_explanations.${phase}`);
+  if (!explanation || explanation === `cycle_phase_explanations.${phase}`) return null;
   return (
     <div className={`cycle-info-panel cycle-panel-${phase}`}>
       <div className="cycle-info-header">
-        <span className={`cycle-phase-badge ${phase}`}>{CYCLE_PHASE_LABELS[phase]}</span>
-        <span className="cycle-info-sub">Zyklus-Einfluss auf dein Training</span>
+        <span className={`cycle-phase-badge ${phase}`}>{t(`cycle_phase_labels.${phase}`)}</span>
+        <span className="cycle-info-sub">{t('cycle_influence')}</span>
       </div>
       <p className="cycle-info-text">{explanation}</p>
     </div>
@@ -1234,10 +1198,11 @@ function CyclePhasePanel({ phase }) {
 }
 
 function ScheduleTimeline({ schedule }) {
+  const { t } = useLanguage();
   if (!schedule || schedule.length === 0) return null;
   return (
     <div className="timeline-card">
-      <div className="timeline-card-title">Heutiger Tagesplan</div>
+      <div className="timeline-card-title">{t('schedule.title')}</div>
       <div className="timeline">
         {schedule.map((item, i) => (
           <div key={i} className={`timeline-item tl-${item.type}`}>
@@ -1260,14 +1225,15 @@ function ScheduleTimeline({ schedule }) {
 // ── AdherenceDashboard ────────────────────────────────────────────
 
 function AdherenceDashboard({ data }) {
+  const { t } = useLanguage();
   if (!data) return null;
   const { adherence, streaks, trends, insights, at_risk, ai_insight } = data;
 
   function badge(pct) {
-    if (pct >= 85) return { label: 'Excellent',       cls: 'adh-badge-excellent' };
-    if (pct >= 70) return { label: 'Good',            cls: 'adh-badge-good' };
-    if (pct >= 50) return { label: 'Needs Attention', cls: 'adh-badge-attention' };
-    return           { label: 'At Risk',              cls: 'adh-badge-risk' };
+    if (pct >= 85) return { label: t('adherence.badge_excellent'), cls: 'adh-badge-excellent' };
+    if (pct >= 70) return { label: t('adherence.badge_good'),      cls: 'adh-badge-good' };
+    if (pct >= 50) return { label: t('adherence.badge_attention'), cls: 'adh-badge-attention' };
+    return           { label: t('adherence.badge_risk'), cls: 'adh-badge-risk' };
   }
 
   function TrendArrow({ val }) {
@@ -1301,10 +1267,9 @@ function AdherenceDashboard({ data }) {
 
   return (
     <div className="weekly-plan-section">
-      <div className="weekly-plan-eyebrow">Consistency &amp; Progress</div>
+      <div className="weekly-plan-eyebrow">{t('adherence.eyebrow')}</div>
       <div className="card adh-dashboard">
 
-        {/* AI insight banner */}
         {ai_insight && (
           <div className="adh-insight-banner">
             <span className="adh-insight-icon">✦</span>
@@ -1312,47 +1277,39 @@ function AdherenceDashboard({ data }) {
           </div>
         )}
 
-        {/* AT_RISK adaptation notice */}
         {at_risk?.at_risk && (
-          <div className="adh-risk-banner">
-            ⚠ Plan adapted to reduce friction — keep the habit small and consistent.
-          </div>
+          <div className="adh-risk-banner">{t('adherence.risk_banner')}</div>
         )}
 
-        {/* Streaks */}
         <div className="adh-streak-row">
           <div className="adh-streak-card">
             <div className="adh-streak-icon">🔥</div>
             <div className="adh-streak-value">{streaks.current_streak}</div>
-            <div className="adh-streak-label">Current Streak</div>
+            <div className="adh-streak-label">{t('adherence.streak_current')}</div>
           </div>
           <div className="adh-streak-card">
             <div className="adh-streak-icon">🏆</div>
             <div className="adh-streak-value">{streaks.best_streak}</div>
-            <div className="adh-streak-label">Best Streak</div>
+            <div className="adh-streak-label">{t('adherence.streak_best')}</div>
           </div>
         </div>
 
-        {/* Adherence metrics */}
         {adherence.total_days_tracked > 0 ? (
           <div className="adh-metrics">
-            <AdherenceRow label="Workout" pct={adherence.workout_adherence} trend={trends.workout_trend} />
-            <AdherenceRow label="Meals"   pct={adherence.meal_adherence}    trend={trends.meal_trend} />
-            <AdherenceRow label="Sleep"   pct={adherence.sleep_adherence}   trend={trends.sleep_trend} />
-            <AdherenceRow label="Overall" pct={adherence.overall_adherence} trend={trends.overall_trend} />
+            <AdherenceRow label={t('adherence.workout')} pct={adherence.workout_adherence} trend={trends.workout_trend} />
+            <AdherenceRow label={t('adherence.meals')}   pct={adherence.meal_adherence}    trend={trends.meal_trend} />
+            <AdherenceRow label={t('adherence.sleep')}   pct={adherence.sleep_adherence}   trend={trends.sleep_trend} />
+            <AdherenceRow label={t('adherence.overall')} pct={adherence.overall_adherence} trend={trends.overall_trend} />
           </div>
         ) : (
-          <div className="adh-empty">
-            Complete your first day to start tracking consistency.
-          </div>
+          <div className="adh-empty">{t('adherence.empty')}</div>
         )}
 
-        {/* Insights */}
         {(hasNonDefaultStrengths || hasNonDefaultRecommendations) && (
           <div className="adh-insights">
             {hasNonDefaultStrengths && (
               <div className="adh-insights-col">
-                <div className="adh-insights-head adh-strengths-head">Strengths</div>
+                <div className="adh-insights-head adh-strengths-head">{t('adherence.strengths')}</div>
                 {insights.strengths.map((s, i) => (
                   <div key={i} className="adh-insight-item adh-strength">✓ {s}</div>
                 ))}
@@ -1360,7 +1317,7 @@ function AdherenceDashboard({ data }) {
             )}
             {hasNonDefaultRecommendations && (
               <div className="adh-insights-col">
-                <div className="adh-insights-head adh-recs-head">Recommendations</div>
+                <div className="adh-insights-head adh-recs-head">{t('adherence.recommendations')}</div>
                 {insights.recommendations.map((r, i) => (
                   <div key={i} className="adh-insight-item adh-rec">→ {r}</div>
                 ))}
@@ -1392,6 +1349,7 @@ function OTToggle({ value, onChange, yesLabel = 'Yes', noLabel = 'No' }) {
 }
 
 function OutcomeTracker({ recordId, recommendedDuration, onSubmitted }) {
+  const { t } = useLanguage();
   const [workout,       setWorkout]       = useState(null);
   const [duration,      setDuration]      = useState(recommendedDuration);
   const [mealOrdered,   setMealOrdered]   = useState(null);
@@ -1422,13 +1380,12 @@ function OutcomeTracker({ recordId, recommendedDuration, onSubmitted }) {
       setResult(data);
       onSubmitted?.();
     } catch {
-      setError('Could not save outcomes. Please try again.');
+      setError(t('outcome.error'));
     } finally {
       setSubmitting(false);
     }
   }
 
-  /* ── Success state ── */
   if (result?.outcome) {
     const o         = result.outcome;
     const score     = o.overall_completion_percentage;
@@ -1437,111 +1394,108 @@ function OutcomeTracker({ recordId, recommendedDuration, onSubmitted }) {
     const workoutPts = o.completed_workout ? Math.max(5, Math.round(o.workout_completion_percentage * 0.12)) : 0;
     const mealPts    = (o.meal_ordered && o.meal_confirmed) ? 8 : o.meal_ordered ? 4 : 0;
     const sleepPts   = o.sleep_target_achieved ? 10 : 0;
+    const msgs = t('motivational_messages');
     return (
       <div className="ot-container ot-done">
         <div className="ot-done-header">
           <span className="ot-done-check">✓</span>
-          <span className="ot-done-title">Day Logged</span>
+          <span className="ot-done-title">{t('outcome.done_title')}</span>
         </div>
         <div className="ot-score-row">
           <div className={`ot-score-circle ${cls}`}>
             <span className="ot-score-num">{score}%</span>
-            <span className="ot-score-sub">Overall</span>
+            <span className="ot-score-sub">{t('outcome.overall')}</span>
           </div>
           <div className="ot-mini-stats">
             <div className="ot-mini">
               <div className="ot-mini-val">{o.workout_completion_percentage}%</div>
-              <div className="ot-mini-label">Workout</div>
+              <div className="ot-mini-label">{t('outcome.workout_lbl')}</div>
             </div>
             <div className="ot-mini">
               <div className="ot-mini-val">{mealLabel}</div>
-              <div className="ot-mini-label">Meals</div>
+              <div className="ot-mini-label">{t('outcome.meals_lbl')}</div>
             </div>
             <div className="ot-mini">
               <div className="ot-mini-val">{o.sleep_target_achieved ? '✓' : '✗'}</div>
-              <div className="ot-mini-label">Sleep</div>
+              <div className="ot-mini-label">{t('outcome.sleep_lbl')}</div>
             </div>
           </div>
         </div>
         <div className="ot-points-row">
           {workoutPts > 0 && (
-            <div className="ot-points-chip ot-pts-workout">💪 +{workoutPts} Consistency Points</div>
+            <div className="ot-points-chip ot-pts-workout">{t('outcome.pts_consistency', { n: workoutPts })}</div>
           )}
           {mealPts > 0 && (
-            <div className="ot-points-chip ot-pts-meal">🍽 +{mealPts} Nutrition Points</div>
+            <div className="ot-points-chip ot-pts-meal">{t('outcome.pts_nutrition', { n: mealPts })}</div>
           )}
           {sleepPts > 0 && (
-            <div className="ot-points-chip ot-pts-sleep">😴 +{sleepPts} Recovery Points</div>
+            <div className="ot-points-chip ot-pts-sleep">{t('outcome.pts_recovery', { n: sleepPts })}</div>
           )}
         </div>
-        {score >= 70 && (
+        {score >= 70 && Array.isArray(msgs) && (
           <div className="ot-motivation">
-            {MOTIVATIONAL_MESSAGES[Math.floor(Math.random() * MOTIVATIONAL_MESSAGES.length)]}
+            {msgs[Math.floor(Math.random() * msgs.length)]}
           </div>
         )}
       </div>
     );
   }
 
-  /* ── Input form ── */
   return (
     <div className="ot-container">
-      <div className="ot-title">Log Today's Outcomes</div>
-      <div className="ot-subtitle">Earn consistency points and build your streak</div>
+      <div className="ot-title">{t('outcome.title')}</div>
+      <div className="ot-subtitle">{t('outcome.sub')}</div>
 
-      {/* Workout */}
       <div className="ot-section">
-        <div className="ot-section-label">💪 Workout</div>
+        <div className="ot-section-label">{t('outcome.workout_section')}</div>
         <OTToggle
           value={workout}
           onChange={v => { setWorkout(v); setDuration(v ? recommendedDuration : 0); }}
-          yesLabel="✓ Completed"
-          noLabel="✗ Skipped"
+          yesLabel={t('outcome.completed')}
+          noLabel={t('outcome.skipped')}
         />
         {workout === true && (
           <div className="ot-duration-row">
-            <label className="ot-duration-label">Minutes done</label>
+            <label className="ot-duration-label">{t('outcome.minutes_done')}</label>
             <input
               className="ot-duration-input"
               type="number" min="1" max="300"
               value={duration}
               onChange={e => setDuration(e.target.value)}
             />
-            <span className="ot-duration-hint">of {recommendedDuration} recommended</span>
+            <span className="ot-duration-hint">{t('outcome.of_recommended', { n: recommendedDuration })}</span>
           </div>
         )}
       </div>
 
-      {/* Meals */}
       <div className="ot-section">
-        <div className="ot-section-label">🍽 Meals</div>
+        <div className="ot-section-label">{t('outcome.meals_section')}</div>
         <OTToggle
           value={mealOrdered}
           onChange={v => { setMealOrdered(v); if (!v) setMealConfirmed(false); }}
-          yesLabel="✓ Ordered"
-          noLabel="✗ Skipped"
+          yesLabel={t('outcome.ordered')}
+          noLabel={t('outcome.not_ordered')}
         />
         {mealOrdered === true && (
           <div className="ot-subsection">
-            <div className="ot-sub-label">Was it delivered?</div>
+            <div className="ot-sub-label">{t('outcome.delivered')}</div>
             <OTToggle
               value={mealConfirmed}
               onChange={setMealConfirmed}
-              yesLabel="✓ Received"
-              noLabel="Not yet"
+              yesLabel={t('outcome.received')}
+              noLabel={t('outcome.not_yet')}
             />
           </div>
         )}
       </div>
 
-      {/* Sleep */}
       <div className="ot-section">
-        <div className="ot-section-label">😴 Sleep target</div>
+        <div className="ot-section-label">{t('outcome.sleep_section')}</div>
         <OTToggle
           value={sleep}
           onChange={setSleep}
-          yesLabel="✓ Hit it"
-          noLabel="✗ Missed"
+          yesLabel={t('outcome.hit_it')}
+          noLabel={t('outcome.missed')}
         />
       </div>
 
@@ -1552,7 +1506,7 @@ function OutcomeTracker({ recordId, recommendedDuration, onSubmitted }) {
         onClick={handleSubmit}
         disabled={!canSubmit || submitting}
       >
-        {submitting ? 'Saving…' : 'Submit Outcomes'}
+        {submitting ? t('outcome.saving') : t('outcome.submit')}
       </button>
     </div>
   );
@@ -1597,13 +1551,14 @@ function SliderRow({ label, icon, value, onChange, min = 1, max = 10, step = 0.5
 // ── DailyCheckin ──────────────────────────────────────────────────
 
 function DailyCheckin({ userId, onSubmitted }) {
+  const { t } = useLanguage();
   const [mood,       setMood]       = useState(7);
   const [energy,     setEnergy]     = useState(7);
   const [stress,     setStress]     = useState(4);
   const [sleep,      setSleep]      = useState(7.5);
   const [notes,      setNotes]      = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [saved,      setSaved]      = useState(null); // {mood, energy, stress, sleep}
+  const [saved,      setSaved]      = useState(null);
   const [error,      setError]      = useState('');
 
   const handleSubmit = async () => {
@@ -1619,9 +1574,9 @@ function DailyCheckin({ userId, onSubmitted }) {
         if (onSubmitted) onSubmitted();
       } else {
         const d = await res.json();
-        setError(d.detail || 'Failed to save.');
+        setError(d.detail || t('checkin.error_failed'));
       }
-    } catch { setError('Connection error.'); }
+    } catch { setError(t('checkin.error_connection')); }
     finally { setSubmitting(false); }
   };
 
@@ -1630,38 +1585,38 @@ function DailyCheckin({ userId, onSubmitted }) {
       <div className="checkin-saved">
         <div className="checkin-saved-header">
           <span className="checkin-saved-icon">✓</span>
-          <span className="checkin-saved-title">Today's check-in saved</span>
+          <span className="checkin-saved-title">{t('checkin.saved_title')}</span>
         </div>
         <div className="checkin-saved-values">
-          <span>Mood <strong>{saved.mood}</strong></span>
-          <span>Energy <strong>{saved.energy}</strong></span>
-          <span>Stress <strong>{saved.stress}</strong></span>
-          <span>Sleep <strong>{saved.sleep}h</strong></span>
+          <span>{t('checkin.mood')} <strong>{saved.mood}</strong></span>
+          <span>{t('checkin.energy')} <strong>{saved.energy}</strong></span>
+          <span>{t('checkin.stress')} <strong>{saved.stress}</strong></span>
+          <span>{t('checkin.sleep')} <strong>{saved.sleep}h</strong></span>
         </div>
-        <button className="btn-link" onClick={() => setSaved(null)}>Update</button>
+        <button className="btn-link" onClick={() => setSaved(null)}>{t('checkin.update')}</button>
       </div>
     );
   }
 
   return (
     <div className="checkin-form">
-      <SliderRow label="Mood"   icon="😊" value={mood}   onChange={setMood}   lowerIsBetter={false} />
-      <SliderRow label="Energy" icon="⚡" value={energy} onChange={setEnergy} lowerIsBetter={false} />
-      <SliderRow label="Stress" icon="😤" value={stress} onChange={setStress} lowerIsBetter={true}  />
-      <SliderRow label="Sleep"  icon="😴" value={sleep}  onChange={setSleep}  lowerIsBetter={false} min={0} max={12} />
+      <SliderRow label={t('checkin.mood')}   icon="😊" value={mood}   onChange={setMood}   lowerIsBetter={false} />
+      <SliderRow label={t('checkin.energy')} icon="⚡" value={energy} onChange={setEnergy} lowerIsBetter={false} />
+      <SliderRow label={t('checkin.stress')} icon="😤" value={stress} onChange={setStress} lowerIsBetter={true}  />
+      <SliderRow label={t('checkin.sleep')}  icon="😴" value={sleep}  onChange={setSleep}  lowerIsBetter={false} min={0} max={12} />
       <div className="checkin-notes-row">
-        <label className="checkin-slider-label">Notes <span className="checkin-optional">(optional)</span></label>
+        <label className="checkin-slider-label">{t('checkin.notes')} <span className="checkin-optional">{t('checkin.notes_optional')}</span></label>
         <textarea
           className="checkin-notes"
           value={notes}
           onChange={e => setNotes(e.target.value)}
-          placeholder="How did you feel today?"
+          placeholder={t('checkin.notes_placeholder')}
           rows={2}
         />
       </div>
       {error && <div className="checkin-error">{error}</div>}
       <button className="btn btn-primary checkin-submit" onClick={handleSubmit} disabled={submitting}>
-        {submitting ? 'Saving…' : 'Save Daily Check-In'}
+        {submitting ? t('checkin.saving') : t('checkin.save')}
       </button>
     </div>
   );
@@ -1670,6 +1625,7 @@ function DailyCheckin({ userId, onSubmitted }) {
 // ── WeeklyCheckin ─────────────────────────────────────────────────
 
 function WeeklyCheckin({ userId, onSubmitted }) {
+  const { t } = useLanguage();
   const [weight,     setWeight]     = useState('');
   const [waist,      setWaist]      = useState('');
   const [bf,         setBf]         = useState('');
@@ -1678,7 +1634,7 @@ function WeeklyCheckin({ userId, onSubmitted }) {
   const [error,      setError]      = useState('');
 
   const handleSubmit = async () => {
-    if (!weight && !waist && !bf) { setError('Enter at least one measurement.'); return; }
+    if (!weight && !waist && !bf) { setError(t('weekly_checkin.error_required')); return; }
     setSubmitting(true); setError('');
     try {
       const res = await fetch(`${API}/api/outcomes/weekly`, {
@@ -1696,28 +1652,28 @@ function WeeklyCheckin({ userId, onSubmitted }) {
         if (onSubmitted) onSubmitted();
       } else {
         const d = await res.json();
-        setError(d.detail || 'Failed to save.');
+        setError(d.detail || t('weekly_checkin.error_failed'));
       }
-    } catch { setError('Connection error.'); }
+    } catch { setError(t('weekly_checkin.error_connection')); }
     finally { setSubmitting(false); }
   };
 
   if (saved) {
     const parts = [
       saved.weight && `${saved.weight} kg`,
-      saved.waist  && `Waist ${saved.waist} cm`,
-      saved.bf     && `Body fat ${saved.bf}%`,
+      saved.waist  && `${t('weekly_checkin.waist_label')} ${saved.waist} cm`,
+      saved.bf     && `${t('weekly_checkin.body_fat_label')} ${saved.bf}%`,
     ].filter(Boolean);
     return (
       <div className="checkin-saved">
         <div className="checkin-saved-header">
           <span className="checkin-saved-icon">✓</span>
-          <span className="checkin-saved-title">Measurements saved</span>
+          <span className="checkin-saved-title">{t('weekly_checkin.saved_title')}</span>
         </div>
         <div className="checkin-saved-values">
           {parts.map((p, i) => <span key={i}>{p}</span>)}
         </div>
-        <button className="btn-link" onClick={() => setSaved(null)}>Update</button>
+        <button className="btn-link" onClick={() => setSaved(null)}>{t('weekly_checkin.update')}</button>
       </div>
     );
   }
@@ -1725,23 +1681,23 @@ function WeeklyCheckin({ userId, onSubmitted }) {
   return (
     <div className="checkin-form">
       <div className="checkin-input-row">
-        <label className="checkin-input-label"><span className="slider-icon">⚖️</span> Weight (kg)</label>
+        <label className="checkin-input-label">{t('weekly_checkin.weight')}</label>
         <input type="number" step="0.1" className="checkin-number-input" value={weight}
-          onChange={e => setWeight(e.target.value)} placeholder="e.g. 82.5" />
+          onChange={e => setWeight(e.target.value)} placeholder={t('weekly_checkin.weight_placeholder')} />
       </div>
       <div className="checkin-input-row">
-        <label className="checkin-input-label"><span className="slider-icon">📏</span> Waist (cm)</label>
+        <label className="checkin-input-label">{t('weekly_checkin.waist')}</label>
         <input type="number" step="0.5" className="checkin-number-input" value={waist}
-          onChange={e => setWaist(e.target.value)} placeholder="e.g. 90" />
+          onChange={e => setWaist(e.target.value)} placeholder={t('weekly_checkin.waist_placeholder')} />
       </div>
       <div className="checkin-input-row">
-        <label className="checkin-input-label"><span className="slider-icon">📊</span> Body Fat % <span className="checkin-optional">(optional)</span></label>
+        <label className="checkin-input-label">{t('weekly_checkin.body_fat')} <span className="checkin-optional">{t('weekly_checkin.body_fat_optional')}</span></label>
         <input type="number" step="0.1" className="checkin-number-input" value={bf}
-          onChange={e => setBf(e.target.value)} placeholder="e.g. 18.5" />
+          onChange={e => setBf(e.target.value)} placeholder={t('weekly_checkin.body_fat_placeholder')} />
       </div>
       {error && <div className="checkin-error">{error}</div>}
       <button className="btn btn-primary checkin-submit" onClick={handleSubmit} disabled={submitting}>
-        {submitting ? 'Saving…' : 'Save Measurements'}
+        {submitting ? t('weekly_checkin.saving') : t('weekly_checkin.save')}
       </button>
     </div>
   );
@@ -1750,6 +1706,7 @@ function WeeklyCheckin({ userId, onSubmitted }) {
 // ── ProgressDashboard ─────────────────────────────────────────────
 
 function ProgressDashboard({ userId, data, onCheckinSubmit }) {
+  const { t } = useLanguage();
   const [tab, setTab] = useState('checkin');
 
   function TrendCard({ label, icon, value, higherIsBetter = true, unit = '' }) {
@@ -1758,7 +1715,7 @@ function ProgressDashboard({ userId, data, onCheckinSubmit }) {
         <div className="progress-card-icon">{icon}</div>
         <div className="progress-card-label">{label}</div>
         <div className="progress-card-value">—</div>
-        <div className="progress-card-direction">No data yet</div>
+        <div className="progress-card-direction">{t('progress.no_data_yet')}</div>
       </div>
     );
     const positive = higherIsBetter ? value > 0 : value < 0;
@@ -1771,7 +1728,7 @@ function ProgressDashboard({ userId, data, onCheckinSubmit }) {
         <div className="progress-card-icon">{icon}</div>
         <div className="progress-card-label">{label}</div>
         <div className="progress-card-value">{sign}{value.toFixed(1)}{unit}</div>
-        <div className="progress-card-direction">{arrow} {neutral ? 'Stable' : positive ? 'Improving' : 'Declining'}</div>
+        <div className="progress-card-direction">{arrow} {neutral ? t('progress.stable') : positive ? t('progress.improving') : t('progress.declining')}</div>
       </div>
     );
   }
@@ -1779,7 +1736,7 @@ function ProgressDashboard({ userId, data, onCheckinSubmit }) {
   function EffBar({ label, score }) {
     const isNoData = score === 50;
     const color    = isNoData ? 'var(--text-muted)' : score >= 70 ? 'var(--success)' : score >= 50 ? '#f59e0b' : 'var(--danger)';
-    const note     = isNoData ? 'No data yet' : score >= 70 ? 'Effective' : score >= 50 ? 'Moderate' : 'Needs work';
+    const note     = isNoData ? t('progress.no_data_yet') : score >= 70 ? t('progress.eff_effective') : score >= 50 ? t('progress.eff_moderate') : t('progress.eff_needs_work');
     return (
       <div className="eff-item">
         <div className="eff-item-header">
@@ -1803,40 +1760,36 @@ function ProgressDashboard({ userId, data, onCheckinSubmit }) {
 
   return (
     <div className="weekly-plan-section">
-      <div className="weekly-plan-eyebrow">My Progress</div>
+      <div className="weekly-plan-eyebrow">{t('progress.eyebrow')}</div>
       <div className="card progress-dashboard">
 
-        {/* Tabs */}
         <div className="pd-tabs">
           <button className={`pd-tab ${tab === 'checkin'  ? 'pd-tab-active' : ''}`} onClick={() => setTab('checkin')}>
-            Check-In
+            {t('progress.tab_checkin')}
           </button>
           <button className={`pd-tab ${tab === 'progress' ? 'pd-tab-active' : ''}`} onClick={() => setTab('progress')}>
-            Trends &amp; Insights
+            {t('progress.tab_progress')}
           </button>
         </div>
 
-        {/* ── Check-In Tab ── */}
         {tab === 'checkin' && (
           <div className="pd-checkin-panels">
             <div className="pd-panel">
-              <div className="pd-panel-title">Daily Check-In</div>
-              <p className="pd-panel-sub">How are you feeling today?</p>
+              <div className="pd-panel-title">{t('progress.daily_title')}</div>
+              <p className="pd-panel-sub">{t('progress.daily_sub')}</p>
               <DailyCheckin userId={userId} onSubmitted={onCheckinSubmit} />
             </div>
             <div className="pd-panel">
-              <div className="pd-panel-title">Weekly Measurements</div>
-              <p className="pd-panel-sub">Track physical progress once a week.</p>
+              <div className="pd-panel-title">{t('progress.weekly_title')}</div>
+              <p className="pd-panel-sub">{t('progress.weekly_sub')}</p>
               <WeeklyCheckin userId={userId} onSubmitted={onCheckinSubmit} />
             </div>
           </div>
         )}
 
-        {/* ── Progress Tab ── */}
         {tab === 'progress' && (
           <div className="pd-progress-tab">
 
-            {/* Insights summary banner */}
             {insights?.summary && (
               <div className="pd-summary-banner">
                 <span className="pd-summary-icon">✦</span>
@@ -1844,59 +1797,53 @@ function ProgressDashboard({ userId, data, onCheckinSubmit }) {
               </div>
             )}
 
-            {/* Trend Cards — always shown */}
-            <div className="progress-section-title">Health Trends <span className="progress-section-sub">7-day avg vs previous 7 days</span></div>
+            <div className="progress-section-title">{t('progress.trends_title')} <span className="progress-section-sub">{t('progress.trends_sub')}</span></div>
             <div className="progress-grid">
-              <TrendCard label="Mood"   icon="😊" value={trends?.mood_change}   higherIsBetter={true}  />
-              <TrendCard label="Energy" icon="⚡" value={trends?.energy_change} higherIsBetter={true}  />
-              <TrendCard label="Stress" icon="😤" value={trends?.stress_change} higherIsBetter={false} />
-              <TrendCard label="Sleep"  icon="😴" value={trends?.sleep_change}  higherIsBetter={true}  unit=" h" />
-              <TrendCard label="Weight" icon="⚖️" value={trends?.weight_change} higherIsBetter={false} unit=" kg" />
-              <TrendCard label="Waist"  icon="📏" value={trends?.waist_change}  higherIsBetter={false} unit=" cm" />
+              <TrendCard label={t('progress.mood')}   icon="😊" value={trends?.mood_change}   higherIsBetter={true}  />
+              <TrendCard label={t('progress.energy')} icon="⚡" value={trends?.energy_change} higherIsBetter={true}  />
+              <TrendCard label={t('progress.stress')} icon="😤" value={trends?.stress_change} higherIsBetter={false} />
+              <TrendCard label={t('progress.sleep')}  icon="😴" value={trends?.sleep_change}  higherIsBetter={true}  unit=" h" />
+              <TrendCard label={t('progress.weight')} icon="⚖️" value={trends?.weight_change} higherIsBetter={false} unit=" kg" />
+              <TrendCard label={t('progress.waist')}  icon="📏" value={trends?.waist_change}  higherIsBetter={false} unit=" cm" />
             </div>
 
-            {/* Wins / Warnings */}
             {insights && (insights.wins.length > 0 || insights.warnings.length > 0) && (
               <div className="progress-insights">
                 {insights.wins.length > 0 && (
                   <div className="progress-wins">
-                    <div className="progress-wins-title">Wins</div>
+                    <div className="progress-wins-title">{t('progress.wins_title')}</div>
                     {insights.wins.map((w, i) => <div key={i} className="progress-win-item">✓ {w}</div>)}
                   </div>
                 )}
                 {insights.warnings.length > 0 && (
                   <div className="progress-warnings">
-                    <div className="progress-warnings-title">Watch Out</div>
+                    <div className="progress-warnings-title">{t('progress.warnings_title')}</div>
                     {insights.warnings.map((w, i) => <div key={i} className="progress-warning-item">⚠ {w}</div>)}
                   </div>
                 )}
               </div>
             )}
 
-            {/* Decision Effectiveness */}
             {effectiveness && (
               <>
                 <div className="progress-section-title" style={{ marginTop: '0.25rem' }}>
-                  Decision Effectiveness <span className="progress-section-sub">are recommendations working?</span>
+                  {t('progress.effectiveness_title')} <span className="progress-section-sub">{t('progress.effectiveness_sub')}</span>
                 </div>
                 <div className="eff-grid">
-                  <EffBar label="Recovery Days → Lower Stress next day"    score={effectiveness.recovery_day_effectiveness} />
-                  <EffBar label="Confirmed Meals → More Energy next day"   score={effectiveness.meal_effectiveness} />
-                  <EffBar label="Completed Workouts → Better Mood next day" score={effectiveness.workout_effectiveness} />
+                  <EffBar label={t('progress.eff_recovery')} score={effectiveness.recovery_day_effectiveness} />
+                  <EffBar label={t('progress.eff_meals')}    score={effectiveness.meal_effectiveness} />
+                  <EffBar label={t('progress.eff_workout')}  score={effectiveness.workout_effectiveness} />
                 </div>
               </>
             )}
 
-            {/* Empty state */}
             {!hasTrendData && !insights?.wins?.length && !insights?.warnings?.length && (
               <div className="pd-empty-state">
                 <div className="pd-empty-icon">📈</div>
-                <div className="pd-empty-title">No trend data yet</div>
-                <div className="pd-empty-sub">
-                  Complete daily check-ins for at least two weeks to see your health trends here.
-                </div>
+                <div className="pd-empty-title">{t('progress.no_data_title')}</div>
+                <div className="pd-empty-sub">{t('progress.no_data_sub')}</div>
                 <button className="btn-link" onClick={() => setTab('checkin')}>
-                  Go to Check-In →
+                  {t('progress.go_checkin')}
                 </button>
               </div>
             )}
@@ -1912,38 +1859,40 @@ function ProgressDashboard({ userId, data, onCheckinSubmit }) {
 // ── AI Visibility Components ─────────────────────────────────────
 
 function AIDecisionHeader({ dr, profile, workoutTime, lunchTime, dinnerTime }) {
+  const { t } = useLanguage();
   const cyclePhase = dr.cycle_phase?.phase;
+  const dayLabel = t(`day_labels.${dr.day_type}`);
   return (
     <div className="ai-dh-wrap">
-      <div className="ai-dh-eyebrow">🧠 Today's AI Decision</div>
+      <div className="ai-dh-eyebrow">{t('ai_header.eyebrow')}</div>
       <div className="ai-dh-top-row">
         <div className="ai-dh-left">
-          <div className="ai-dh-title">Your {DAY_LABELS[dr.day_type]} Day Plan</div>
+          <div className="ai-dh-title">{t('ai_header.day_plan', { day: dayLabel })}</div>
           <div className="ai-dh-sub">{profile.name} · {profile.ziel} · {profile.ernaehrung}</div>
           <div className="ai-dh-badges">
-            <span className={`day-badge ${DAY_COLORS[dr.day_type]}`}>{DAY_LABELS[dr.day_type]} Day</span>
+            <span className={`day-badge ${DAY_COLORS[dr.day_type]}`}>{dayLabel} Day</span>
             {cyclePhase && cyclePhase !== 'unknown' && (
-              <span className={`cycle-phase-badge ${cyclePhase}`}>{CYCLE_PHASE_LABELS[cyclePhase]}</span>
+              <span className={`cycle-phase-badge ${cyclePhase}`}>{t(`cycle_phase_labels.${cyclePhase}`)}</span>
             )}
           </div>
         </div>
         <div className="ai-dh-confidence">
           <div className="ai-dh-conf-value">{dr.recovery_score}</div>
-          <div className="ai-dh-conf-label">AI Confidence</div>
+          <div className="ai-dh-conf-label">{t('ai_header.confidence')}</div>
         </div>
       </div>
       <div className="ai-dh-analyzed">
-        <span className="ai-dh-analyzed-label">AI analyzed:</span>
+        <span className="ai-dh-analyzed-label">{t('ai_header.analyzed')}</span>
         <div className="ai-dh-chips">
           {[
-            { icon: '😴', label: 'Sleep',    value: `${profile.sleep_hours}h`   },
-            { icon: '😤', label: 'Stress',   value: `${profile.stress_level}/10` },
-            { icon: '📅', label: 'Meetings', value: `${profile.meetings_count}`  },
-            { icon: '⚡', label: 'Recovery', value: `${dr.recovery_score}/100`  },
+            { icon: '😴', key: 'sleep',    value: `${profile.sleep_hours}h`    },
+            { icon: '😤', key: 'stress',   value: `${profile.stress_level}/10` },
+            { icon: '📅', key: 'meetings', value: `${profile.meetings_count}`  },
+            { icon: '⚡', key: 'recovery', value: `${dr.recovery_score}/100`   },
           ].map(a => (
-            <div key={a.label} className="ai-dh-chip">
+            <div key={a.key} className="ai-dh-chip">
               <span className="ai-dh-chip-icon">{a.icon}</span>
-              <span className="ai-dh-chip-label">{a.label}</span>
+              <span className="ai-dh-chip-label">{t(`ai_header.${a.key}`)}</span>
               <span className="ai-dh-chip-val">{a.value}</span>
             </div>
           ))}
@@ -1951,14 +1900,14 @@ function AIDecisionHeader({ dr, profile, workoutTime, lunchTime, dinnerTime }) {
       </div>
       <div className="ai-dh-schedule">
         {[
-          { icon: '🏋️', label: 'Workout', time: workoutTime },
-          { icon: '🌅', label: 'Lunch',   time: lunchTime   },
-          { icon: '🍽',  label: 'Dinner',  time: dinnerTime  },
+          { icon: '🏋️', key: 'workout_time', time: workoutTime },
+          { icon: '🌅', key: 'lunch_time',   time: lunchTime   },
+          { icon: '🍽',  key: 'dinner_time',  time: dinnerTime  },
         ].map(m => (
-          <div key={m.label} className="ai-dh-sched-item">
+          <div key={m.key} className="ai-dh-sched-item">
             <span className="ai-dh-sched-icon">{m.icon}</span>
             <div>
-              <div className="ai-dh-sched-label">{m.label}</div>
+              <div className="ai-dh-sched-label">{t(`ai_header.${m.key}`)}</div>
               <div className="ai-dh-sched-time">{m.time}</div>
             </div>
           </div>
@@ -1969,28 +1918,29 @@ function AIDecisionHeader({ dr, profile, workoutTime, lunchTime, dinnerTime }) {
 }
 
 function AIReasoningCard({ dr, profile }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const inputs = [
-    { icon: '😴', label: 'Sleep',    value: `${profile.sleep_hours}h`,    note: parseFloat(profile.sleep_hours) >= 7 ? '✓ Good' : '⚠ Below target' },
-    { icon: '😤', label: 'Stress',   value: `${profile.stress_level}/10`,  note: parseInt(profile.stress_level) <= 4 ? '✓ Low' : parseInt(profile.stress_level) <= 7 ? '⚠ Moderate' : '✕ High' },
-    { icon: '📅', label: 'Meetings', value: `${profile.meetings_count}`,    note: parseInt(profile.meetings_count) <= 2 ? '✓ Light' : '⚠ Busy' },
-    { icon: '⚡', label: 'Recovery', value: `${dr.recovery_score}/100`,     note: dr.recovery_score >= 70 ? '✓ High' : dr.recovery_score >= 40 ? '⚠ Medium' : '✕ Low' },
+    { icon: '😴', key: 'sleep',    value: `${profile.sleep_hours}h`,    note: parseFloat(profile.sleep_hours) >= 7 ? t('reasoning.sleep_good') : t('reasoning.sleep_low') },
+    { icon: '😤', key: 'stress',   value: `${profile.stress_level}/10`, note: parseInt(profile.stress_level) <= 4 ? t('reasoning.stress_low') : parseInt(profile.stress_level) <= 7 ? t('reasoning.stress_mid') : t('reasoning.stress_high') },
+    { icon: '📅', key: 'meetings', value: `${profile.meetings_count}`,   note: parseInt(profile.meetings_count) <= 2 ? t('reasoning.meetings_light') : t('reasoning.meetings_busy') },
+    { icon: '⚡', key: 'recovery', value: `${dr.recovery_score}/100`,    note: dr.recovery_score >= 70 ? t('reasoning.recovery_high') : dr.recovery_score >= 40 ? t('reasoning.recovery_mid') : t('reasoning.recovery_low') },
   ];
   return (
     <div className="ai-reasoning-card">
       <button className="ai-rc-toggle" onClick={() => setOpen(o => !o)}>
         <span>🤔</span>
-        <span className="ai-rc-toggle-text">Why did the AI decide this?</span>
+        <span className="ai-rc-toggle-text">{t('reasoning.toggle')}</span>
         <span className="ai-rc-chevron">{open ? '▲' : '▼'}</span>
       </button>
       {open && (
         <div className="ai-rc-body">
           <div className="ai-rc-input-grid">
             {inputs.map(inp => (
-              <div key={inp.label} className="ai-rc-input-item">
+              <div key={inp.key} className="ai-rc-input-item">
                 <span className="ai-rc-inp-icon">{inp.icon}</span>
                 <div className="ai-rc-inp-mid">
-                  <div className="ai-rc-inp-label">{inp.label}</div>
+                  <div className="ai-rc-inp-label">{t(`ai_header.${inp.key}`)}</div>
                   <div className="ai-rc-inp-value">{inp.value}</div>
                 </div>
                 <div className="ai-rc-inp-note">{inp.note}</div>
@@ -2007,15 +1957,16 @@ function AIReasoningCard({ dr, profile }) {
 }
 
 function AIMemoryPanel({ adherenceData }) {
+  const { t } = useLanguage();
   const hasData = adherenceData?.adherence?.total_days_tracked > 0;
   if (!hasData) {
     return (
       <div className="ai-memory-panel ai-memory-empty">
         <div className="ai-mp-header">
           <span>🧠</span>
-          <span className="ai-mp-title">What the AI Learned</span>
+          <span className="ai-mp-title">{t('ai_memory.title')}</span>
         </div>
-        <div className="ai-mp-placeholder">Complete your first day to help the AI adapt to your patterns.</div>
+        <div className="ai-mp-placeholder">{t('ai_memory.empty')}</div>
       </div>
     );
   }
@@ -2024,20 +1975,20 @@ function AIMemoryPanel({ adherenceData }) {
     <div className="ai-memory-panel">
       <div className="ai-mp-header">
         <span>🧠</span>
-        <span className="ai-mp-title">What the AI Learned</span>
+        <span className="ai-mp-title">{t('ai_memory.title')}</span>
         <span className="ai-mp-days">{adherence.total_days_tracked}d</span>
       </div>
       <div className="ai-mp-stats">
         {[
-          { icon: '🔥', val: streaks.current_streak,           lbl: 'Streak'  },
-          { icon: '💪', val: `${adherence.workout_adherence}%`, lbl: 'Workout' },
-          { icon: '🍽', val: `${adherence.meal_adherence}%`,    lbl: 'Meals'   },
-          { icon: '😴', val: `${adherence.sleep_adherence}%`,   lbl: 'Sleep'   },
+          { icon: '🔥', val: streaks.current_streak,            key: 'streak'  },
+          { icon: '💪', val: `${adherence.workout_adherence}%`, key: 'workout' },
+          { icon: '🍽', val: `${adherence.meal_adherence}%`,    key: 'meals'   },
+          { icon: '😴', val: `${adherence.sleep_adherence}%`,   key: 'sleep'   },
         ].map(s => (
-          <div key={s.lbl} className="ai-mp-stat">
+          <div key={s.key} className="ai-mp-stat">
             <div className="ai-mp-stat-icon">{s.icon}</div>
             <div className="ai-mp-stat-val">{s.val}</div>
-            <div className="ai-mp-stat-lbl">{s.lbl}</div>
+            <div className="ai-mp-stat-lbl">{t(`ai_memory.${s.key}`)}</div>
           </div>
         ))}
       </div>
@@ -2045,25 +1996,22 @@ function AIMemoryPanel({ adherenceData }) {
         <div className="ai-mp-insight"><span>✦</span><span>{ai_insight}</span></div>
       )}
       {at_risk?.at_risk && (
-        <div className="ai-mp-risk">⚠ Plan adapted to reduce friction today.</div>
+        <div className="ai-mp-risk">{t('ai_memory.risk_adapted')}</div>
       )}
     </div>
   );
 }
 
 function AIEvolutionTimeline({ adherenceData }) {
+  const { t } = useLanguage();
   const days = adherenceData?.adherence?.total_days_tracked ?? 0;
-  const steps = [
-    { minDays: 0,  label: 'Week 1', desc: 'Learning your patterns'  },
-    { minDays: 7,  label: 'Week 2', desc: 'Detected preferences'    },
-    { minDays: 14, label: 'Week 3', desc: 'Personalizing intensity' },
-    { minDays: 21, label: 'Week 4', desc: 'Full optimization mode'  },
-  ];
+  const stepDefs = t('ai_evolution.steps');
+  const steps = stepDefs.map((s, i) => ({ minDays: i * 7, ...s }));
   return (
     <div className="ai-evolution-card">
       <div className="ai-ev-header">
         <span>📈</span>
-        <span className="ai-ev-title">AI Evolution</span>
+        <span className="ai-ev-title">{t('ai_evolution.title')}</span>
       </div>
       <div className="ai-ev-list">
         {steps.map((s, i) => {
@@ -2085,24 +2033,14 @@ function AIEvolutionTimeline({ adherenceData }) {
   );
 }
 
-const FEEDBACK_REASONS = {
-  workout: [
-    { label: 'Too difficult', code: 'too_hard'   },
-    { label: 'Too easy',      code: 'too_easy'   },
-    { label: 'No time',       code: 'no_time'    },
-    { label: 'Boring',        code: 'boring'     },
-    { label: 'Enjoyed it',    code: 'enjoyed_it' },
-  ],
-  meal: [
-    { label: 'Tasty',        code: 'tasty'           },
-    { label: 'Too expensive', code: 'expensive'       },
-    { label: 'Wrong cuisine', code: 'wrong_cuisine'   },
-    { label: 'Too much',      code: 'too_much_food'   },
-    { label: 'Too little',    code: 'too_little_food' },
-  ],
+// Feedback reason codes — labels now come from t('feedback.reasons.*')
+const FEEDBACK_REASON_CODES = {
+  workout: ['too_hard', 'too_easy', 'no_time', 'boring', 'enjoyed_it'],
+  meal:    ['tasty', 'expensive', 'wrong_cuisine', 'too_much_food', 'too_little_food'],
 };
 
 function AIFeedback({ type, userId, workoutType, mealId, mealName, mealProvider, mealCategory, date }) {
+  const { t } = useLanguage();
   const [rating,    setRating]    = useState(null);
   const [reason,    setReason]    = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -2131,13 +2069,13 @@ function AIFeedback({ type, userId, workoutType, mealId, mealName, mealProvider,
 
   if (submitted) return (
     <div className="ai-feedback ai-fb-done">
-      {rating === 'up' ? '👍 Thanks! AI noted.' : `👎 Feedback noted: "${reason}". AI will adapt.`}
+      {rating === 'up' ? t('feedback.thanks') : t('feedback.noted', { reason })}
     </div>
   );
 
   return (
     <div className="ai-feedback">
-      <span className="ai-fb-prompt">Was this helpful?</span>
+      <span className="ai-fb-prompt">{t('feedback.prompt')}</span>
       <button
         className={`ai-fb-btn ${rating === 'up' ? 'ai-fb-up' : ''}`}
         onClick={() => { setRating('up'); sendFeedback(1, null); setSubmitted(true); }}
@@ -2148,18 +2086,18 @@ function AIFeedback({ type, userId, workoutType, mealId, mealName, mealProvider,
       >👎</button>
       {rating === 'down' && (
         <div className="ai-fb-reasons">
-          {FEEDBACK_REASONS[type].map(({ label, code }) => (
+          {(FEEDBACK_REASON_CODES[type] || []).map(code => (
             <button
               key={code}
               className={`ai-fb-reason ${reason === code ? 'ai-fb-reason-sel' : ''}`}
               onClick={() => setReason(code)}
-            >{label}</button>
+            >{t(`feedback.reasons.${type}.${code}`)}</button>
           ))}
           {reason && (
             <button
               className="btn btn-primary ai-fb-submit"
               onClick={() => { sendFeedback(-1, reason); setSubmitted(true); }}
-            >Send</button>
+            >{t('feedback.send')}</button>
           )}
         </div>
       )}
@@ -2168,30 +2106,31 @@ function AIFeedback({ type, userId, workoutType, mealId, mealName, mealProvider,
 }
 
 function WeeklySnapshot({ planText, pdfLink, profile }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   return (
     <div className="weekly-plan-section">
-      <div className="weekly-plan-eyebrow">Dein Wochenplan</div>
+      <div className="weekly-plan-eyebrow">{t('weekly_snapshot.eyebrow')}</div>
       <div className="card weekly-snapshot-card">
         <div className="ws-snap-header">
           <div>
-            <div className="ws-snap-title">Weekly Training &amp; Nutrition Plan</div>
+            <div className="ws-snap-title">{t('weekly_snapshot.title')}</div>
             <div className="ws-snap-sub">{profile.name} · {profile.training_days}×/week · {profile.ziel} · {profile.ernaehrung}</div>
           </div>
           <div className="ws-snap-actions">
             {pdfLink && (
-              <a href={pdfLink} className="pdf-link" target="_blank" rel="noopener noreferrer" download>PDF</a>
+              <a href={pdfLink} className="pdf-link" target="_blank" rel="noopener noreferrer" download>{t('weekly_snapshot.pdf')}</a>
             )}
             <button className="btn btn-ghost" onClick={() => setOpen(o => !o)}>
-              {open ? 'Schließen' : 'Vollplan anzeigen'}
+              {open ? t('weekly_snapshot.hide_plan') : t('weekly_snapshot.show_plan')}
             </button>
           </div>
         </div>
         {!open && (
           <div className="ws-snap-preview">
             <span className="ws-snap-preview-icon">📋</span>
-            <span className="ws-snap-preview-text">KI-generierter {profile.training_days}-Tage Trainingsplan mit personalisierten Ernährungsempfehlungen</span>
-            <button className="btn-link" onClick={() => setOpen(true)}>Vollplan anzeigen →</button>
+            <span className="ws-snap-preview-text">{t('weekly_snapshot.preview', { days: profile.training_days })}</span>
+            <button className="btn-link" onClick={() => setOpen(true)}>{t('weekly_snapshot.view_full')}</button>
           </div>
         )}
         {open && (
@@ -2204,35 +2143,7 @@ function WeeklySnapshot({ planText, pdfLink, profile }) {
 
 // ── German Localization — Adaptive Workout Bridge ─────────────────────────────
 
-const BRIDGE_COPY = {
-  header:              'Wochenplan vs. heutiger Zustand',
-  adapted_banner:      'Die KI hat dein geplantes Training angepasst \u2014 nicht gestrichen.',
-  on_track_banner:     'Passt zu deinem heutigen Zustand',
-  adapted_because:     'Angepasst wegen',
-  scheduled_lbl:       'Geplantes Training',
-  adaptive_lbl:        'Autopilot-Vorschlag',
-  match_lbl:           'Match',
-  preserved_goal:      'Beibehaltenes Ziel',
-  modified_method:     'Angepasste Methode',
-  continuity_lbl:      'Zielkontinuit\u00e4t',
-  show_why:            'Begr\u00fcndung anzeigen \u25be',
-  hide_why:            'Begr\u00fcndung ausblenden \u25b4',
-  slot_tooltip:        'Die Einheit wurde an deinen Tageszustand angepasst und z\u00e4hlt weiterhin f\u00fcr deinen Wochenfortschritt.',
-  tier_labels: {
-    AS_PLANNED:           'Wie geplant',
-    DELOAD_SAME_GOAL:     'Deload \u2014 gleiches Ziel',
-    ACTIVATION_TECHNIQUE: 'Aktivierung \u2014 Technikfokus',
-    RECOVERY_CROSSOVER:   'Mobilit\u00e4t \u2014 sanfte Aktivierung',
-    FULL_RECOVERY:        'Vollst\u00e4ndige Erholung',
-  },
-  slot_status: {
-    SCHEDULED:             { label: 'Geplant',            cls: 'bridge-slot--scheduled'  },
-    COMPLETED_AS_PLANNED:  { label: 'Abgeschlossen',      cls: 'bridge-slot--completed'  },
-    ADAPTED_AND_COMPLETED: { label: '\u2713 Angepasst erledigt', cls: 'bridge-slot--adapted'   },
-    SKIPPED:               { label: '\u00dcbersprungen',   cls: 'bridge-slot--skipped'    },
-    RESCHEDULED:           { label: 'Verschoben',         cls: 'bridge-slot--rescheduled'},
-  },
-};
+// BRIDGE_COPY removed — labels now come from t('bridge.*')
 
 function _bridgeBarCls(score) {
   if (score >= 70) return 'bridge-bar--high';
@@ -2242,6 +2153,7 @@ function _bridgeBarCls(score) {
 
 function AdaptiveWorkoutBridgeCard({ bridge }) {
   const [explOpen, setExplOpen] = useState(false);
+  const { t } = useLanguage();
 
   if (!bridge) return null;
 
@@ -2261,19 +2173,21 @@ function AdaptiveWorkoutBridgeCard({ bridge }) {
     continuity_explanation = '',
   } = bridge;
 
-  const tierLabel = BRIDGE_COPY.tier_labels[adaptation_tier] || adaptation_tier;
+  const bridgeTierLabels = t('bridge.tier_labels');
+  const tierLabel = bridgeTierLabels[adaptation_tier] || adaptation_tier;
 
-  const slotInfo = BRIDGE_COPY.slot_status[weekly_slot_status] || BRIDGE_COPY.slot_status.SCHEDULED;
+  const bridgeSlotStatus = t('bridge.slot_status');
+  const slotInfo = bridgeSlotStatus[weekly_slot_status] || bridgeSlotStatus.SCHEDULED;
 
   return (
     <div className={`bridge-card ${adaptation_triggered ? 'bridge-card--adapted' : 'bridge-card--ok'}`}>
 
       {/* Header row */}
       <div className="bridge-header">
-        <span className="bridge-eyebrow">{BRIDGE_COPY.header}</span>
+        <span className="bridge-eyebrow">{t('bridge.header')}</span>
         <span
           className={`bridge-slot-badge ${slotInfo.cls}`}
-          title={weekly_slot_status === 'ADAPTED_AND_COMPLETED' ? BRIDGE_COPY.slot_tooltip : undefined}
+          title={weekly_slot_status === 'ADAPTED_AND_COMPLETED' ? t('bridge.slot_tooltip') : undefined}
         >
           {slotInfo.label}
         </span>
@@ -2282,7 +2196,7 @@ function AdaptiveWorkoutBridgeCard({ bridge }) {
       {/* Context banner */}
       <div className={`bridge-banner ${adaptation_triggered ? 'bridge-banner--adapted' : 'bridge-banner--ok'}`}>
         <span className="bridge-banner-icon">{adaptation_triggered ? '\uD83D\uDD04' : '\u2713'}</span>
-        <span>{adaptation_triggered ? BRIDGE_COPY.adapted_banner : BRIDGE_COPY.on_track_banner}</span>
+        <span>{adaptation_triggered ? t('bridge.adapted_banner') : t('bridge.on_track_banner')}</span>
       </div>
 
       {/* Adaptation tier label */}
@@ -2295,7 +2209,7 @@ function AdaptiveWorkoutBridgeCard({ bridge }) {
       {/* Adaptation reasons chips */}
       {adaptation_triggered && adaptation_reasons.length > 0 && (
         <div className="bridge-reasons">
-          <span className="bridge-reasons-prefix">{BRIDGE_COPY.adapted_because}:</span>
+          <span className="bridge-reasons-prefix">{t('bridge.adapted_because')}:</span>
           {adaptation_reasons.map((r, i) => (
             <span key={i} className="bridge-reason-chip">{r}</span>
           ))}
@@ -2307,7 +2221,7 @@ function AdaptiveWorkoutBridgeCard({ bridge }) {
         {/* Scheduled workout row */}
         <div className="bridge-score-row">
           <div className="bridge-score-meta">
-            <span className="bridge-score-type">{BRIDGE_COPY.scheduled_lbl}</span>
+            <span className="bridge-score-type">{t('bridge.scheduled_lbl')}</span>
             <span className="bridge-score-name">{scheduled_workout?.title}</span>
           </div>
           <div className="bridge-bar-track">
@@ -2326,7 +2240,7 @@ function AdaptiveWorkoutBridgeCard({ bridge }) {
         {/* Adaptive workout row */}
         <div className="bridge-score-row bridge-score-row--adaptive">
           <div className="bridge-score-meta">
-            <span className="bridge-score-type">{BRIDGE_COPY.adaptive_lbl}</span>
+            <span className="bridge-score-type">{t('bridge.adaptive_lbl')}</span>
             <span className="bridge-score-name">{daily_workout_name}</span>
           </div>
           <div className="bridge-bar-track">
@@ -2345,11 +2259,11 @@ function AdaptiveWorkoutBridgeCard({ bridge }) {
       {adaptation_triggered && (
         <div className="bridge-goal-grid">
           <div className="bridge-goal-cell">
-            <div className="bridge-goal-label">{BRIDGE_COPY.preserved_goal}</div>
+            <div className="bridge-goal-label">{t('bridge.preserved_goal')}</div>
             <div className="bridge-goal-value">{preserved_goal}</div>
           </div>
           <div className="bridge-goal-cell">
-            <div className="bridge-goal-label">{BRIDGE_COPY.modified_method}</div>
+            <div className="bridge-goal-label">{t('bridge.modified_method')}</div>
             <div className="bridge-goal-value">{modified_method}</div>
           </div>
         </div>
@@ -2359,7 +2273,7 @@ function AdaptiveWorkoutBridgeCard({ bridge }) {
       {adaptation_triggered && (
         <div className="bridge-continuity">
           <div className="bridge-continuity-header">
-            <span className="bridge-continuity-label">{BRIDGE_COPY.continuity_lbl}</span>
+            <span className="bridge-continuity-label">{t('bridge.continuity_lbl')}</span>
             <span className={`bridge-continuity-score ${_bridgeBarCls(goal_continuity_score)}`}>
               {goal_continuity_score}%
             </span>
@@ -2380,7 +2294,7 @@ function AdaptiveWorkoutBridgeCard({ bridge }) {
       {adaptation_triggered && bridge_explanation && (
         <div className="bridge-expl-section">
           <button className="bridge-expl-btn" onClick={() => setExplOpen(o => !o)}>
-            {explOpen ? BRIDGE_COPY.hide_why : BRIDGE_COPY.show_why}
+            {explOpen ? t('bridge.hide_why') : t('bridge.show_why')}
           </button>
           {explOpen && (
             <div className="bridge-expl-body">
@@ -2396,6 +2310,7 @@ function AdaptiveWorkoutBridgeCard({ bridge }) {
 }
 
 function AIWorkoutCard({ workout, breakdown, scheduleTime, token, dr }) {
+  const { t } = useLanguage();
   const [sessionActive, setSessionActive] = useState(false);
   const [expanded,      setExpanded]      = useState(false);
   const [reasonOpen,    setReasonOpen]    = useState(false);
@@ -2404,26 +2319,22 @@ function AIWorkoutCard({ workout, breakdown, scheduleTime, token, dr }) {
     return <WorkoutSession workout={workout} token={token} onClose={() => setSessionActive(false)} />;
   }
 
-  const dayGoals = {
-    performance: { goal: 'Maximum Performance', benefits: ['Power Output', 'Strength', 'Peak Intensity'] },
-    recovery:    { goal: 'Active Recovery',      benefits: ['Mobility', 'Circulation', 'Mental Reset'] },
-    normal:      { goal: 'Consistent Progress',  benefits: ['Strength', 'Fat Burn', 'Consistency'] },
-  };
+  const dayGoals = t('workout.day_goals');
   const { goal, benefits } = dayGoals[dr.day_type] || dayGoals.normal;
   const confidence = Math.min(100, Math.round((dr.recovery_score + (dr.energy_score ?? dr.recovery_score)) / 2));
 
   return (
     <div className="ai-workout-card">
       <div className="ai-wc-top">
-        <div className="ai-wc-eyebrow">🤖 Today's AI Workout</div>
+        <div className="ai-wc-eyebrow">{t('workout.ai_eyebrow')}</div>
         <div className="ai-wc-conf-badge">
           <span className="ai-wc-conf-val">{confidence}%</span>
-          <span className="ai-wc-conf-lbl">Match</span>
+          <span className="ai-wc-conf-lbl">{t('workout.match')}</span>
         </div>
       </div>
       <div className="ai-wc-name">{workout.name}</div>
       <div className="ai-wc-goal-row">
-        <span className="ai-wc-goal-label">Goal:</span>
+        <span className="ai-wc-goal-label">{t('workout.goal_label')}</span>
         <span className="ai-wc-goal-value">{goal}</span>
       </div>
       <div className="ai-wc-benefits">
@@ -2431,18 +2342,18 @@ function AIWorkoutCard({ workout, breakdown, scheduleTime, token, dr }) {
       </div>
       <div className="workout-action-meta" style={{ marginTop: '0.75rem' }}>
         <span className="wa-meta-chip">{scheduleTime}</span>
-        <span className="wa-meta-chip">{breakdown.total_minutes} min</span>
+        <span className="wa-meta-chip">{breakdown.total_minutes} {t('workout.min')}</span>
         <span className="wa-meta-chip">{workout.intensity}</span>
         <span className="wa-meta-chip">{workout.level}</span>
       </div>
       <div className="duration-chips" style={{ marginTop: '0.75rem' }}>
-        <span className="duration-chip warmup">Aufwärmen {breakdown.warmup_minutes} min</span>
-        <span className="duration-chip main">Training {breakdown.main_training_minutes} min</span>
-        <span className="duration-chip cooldown">Cooldown {breakdown.cooldown_minutes} min</span>
+        <span className="duration-chip warmup">{t('workout.warmup')} {breakdown.warmup_minutes} {t('workout.min')}</span>
+        <span className="duration-chip main">{t('workout.main')} {breakdown.main_training_minutes} {t('workout.min')}</span>
+        <span className="duration-chip cooldown">{t('workout.cooldown')} {breakdown.cooldown_minutes} {t('workout.min')}</span>
       </div>
       <div className="ai-wc-why-section">
         <button className="ai-wc-why-btn" onClick={() => setReasonOpen(o => !o)}>
-          💡 Why this workout? {reasonOpen ? '▲' : '▼'}
+          {t('workout.why_btn')} {reasonOpen ? '▲' : '▼'}
         </button>
         {reasonOpen && (
           <div className="ai-wc-why-body">
@@ -2454,9 +2365,9 @@ function AIWorkoutCard({ workout, breakdown, scheduleTime, token, dr }) {
         )}
       </div>
       <div className="ai-wc-actions">
-        <button className="btn-start-workout" onClick={() => setSessionActive(true)}>Training starten</button>
+        <button className="btn-start-workout" onClick={() => setSessionActive(true)}>{t('workout.start_btn')}</button>
         <button className="btn-show-exercises" onClick={() => setExpanded(e => !e)}>
-          {expanded ? 'Übungen schließen' : 'Übungen anzeigen'}
+          {expanded ? t('workout.hide_exercises') : t('workout.show_exercises')}
         </button>
       </div>
       {expanded && (
@@ -2473,11 +2384,11 @@ function AIWorkoutCard({ workout, breakdown, scheduleTime, token, dr }) {
               </div>
               {ex.common_mistakes && (
                 <div className="exercise-mistake-row">
-                  <span className="mistake-label">Häufiger Fehler:</span> {ex.common_mistakes}
+                  <span className="mistake-label">{t('workout.mistake_label')}</span> {ex.common_mistakes}
                 </div>
               )}
               <div className="exercise-video-row">
-                <a className="exercise-video-btn" href={ex.video_url} target="_blank" rel="noopener noreferrer">Video ansehen</a>
+                <a className="exercise-video-btn" href={ex.video_url} target="_blank" rel="noopener noreferrer">{t('workout.video_btn')}</a>
               </div>
             </div>
           ))}
@@ -2488,12 +2399,13 @@ function AIWorkoutCard({ workout, breakdown, scheduleTime, token, dr }) {
 }
 
 function AIMealDeliveryCard({ label, meal, deliveryTime, mealType, token, dr, goal }) {
+  const { t } = useLanguage();
   function getAIReason() {
-    if (dr.day_type === 'performance' && meal.protein_g >= 30) return '🍗 Helps build muscle today';
-    if (dr.day_type === 'recovery')   return '😴 Supports recovery';
-    if (goal === 'Fettabbau')         return '🔥 Supports fat loss';
-    if (meal.protein_g >= 25)         return '💪 Refuels after training';
-    return `⚡ Matched to your ${goal} targets`;
+    if (dr.day_type === 'performance' && meal.protein_g >= 30) return t('meal.ai_performance');
+    if (dr.day_type === 'recovery')   return t('meal.ai_recovery');
+    if (goal === 'Fettabbau')         return t('meal.ai_fat_loss');
+    if (meal.protein_g >= 25)         return t('meal.ai_refuel');
+    return `⚡ ${goal}`;
   }
   return (
     <div className="ai-meal-wrap">
@@ -2509,6 +2421,7 @@ function AIMealDeliveryCard({ label, meal, deliveryTime, mealType, token, dr, go
 // ── WorkoutSession ────────────────────────────────────────────────
 
 function WorkoutSession({ workout, token, onClose }) {
+  const { t } = useLanguage();
   const exercises  = workout.exercises || [];
   const totalSets  = exercises.reduce((s, ex) => s + ex.sets, 0);
 
@@ -2631,31 +2544,32 @@ function WorkoutSession({ workout, token, onClose }) {
     const kcal     = result?.calories_estimate ?? Math.round(elapsed / 60 * 6);
     const exCount  = result?.completed_exercises?.length ?? completedExNames.length;
     const setsCount = result?.completed_sets ?? totalSetsDone;
-    const msg      = MOTIVATIONAL_MESSAGES[setsCount % MOTIVATIONAL_MESSAGES.length];
+    const msgs = t('motivational_messages');
+    const msg  = Array.isArray(msgs) ? msgs[setsCount % msgs.length] : '';
     return (
       <div className="workout-session ws-completion-screen">
         <div className="ws-completion-icon">✓</div>
-        <div className="ws-completion-title">Workout abgeschlossen!</div>
+        <div className="ws-completion-title">{t('session.completion_title')}</div>
         <p className="ws-completion-msg">{msg}</p>
         <div className="ws-completion-stats">
           <div className="ws-stat">
             <div className="ws-stat-value">{fmtTime(result?.duration_seconds ?? elapsed)}</div>
-            <div className="ws-stat-label">Dauer</div>
+            <div className="ws-stat-label">{t('session.duration')}</div>
           </div>
           <div className="ws-stat">
             <div className="ws-stat-value">{exCount}</div>
-            <div className="ws-stat-label">Übungen</div>
+            <div className="ws-stat-label">{t('session.exercises')}</div>
           </div>
           <div className="ws-stat">
             <div className="ws-stat-value">{setsCount}</div>
-            <div className="ws-stat-label">Sätze</div>
+            <div className="ws-stat-label">{t('session.sets')}</div>
           </div>
           <div className="ws-stat">
             <div className="ws-stat-value">{kcal}</div>
             <div className="ws-stat-label">kcal (est.)</div>
           </div>
         </div>
-        <button className="btn btn-primary ws-done-btn" onClick={onClose}>Fertig</button>
+        <button className="btn btn-primary ws-done-btn" onClick={onClose}>{t('session.done_btn')}</button>
       </div>
     );
   }
@@ -2667,13 +2581,13 @@ function WorkoutSession({ workout, token, onClose }) {
       {/* Header */}
       <div className="ws-header">
         <div>
-          <div className="ws-label">Workout Session</div>
+          <div className="ws-label">{t('session.label')}</div>
           <div className="ws-title">{workout.name}</div>
         </div>
         <div className="ws-header-right">
           <span className="ws-elapsed">{fmtTime(elapsed)}</span>
           <button className="ws-exit-btn" onClick={finishWorkout} disabled={finishing}>
-            {finishing ? '…' : 'Beenden'}
+            {finishing ? '…' : t('session.finish_btn')}
           </button>
         </div>
       </div>
@@ -2684,21 +2598,21 @@ function WorkoutSession({ workout, token, onClose }) {
           <div className="ws-progress-fill" style={{ width: `${progressPct}%` }} />
         </div>
         <span className="ws-progress-text">
-          Übung {exIdx + 1}/{exercises.length} · {totalSetsDone}/{totalSets} Sätze
+          {t('session.progress_text', { current: exIdx + 1, total: exercises.length, sets_done: totalSetsDone, sets_total: totalSets })}
         </span>
       </div>
 
       {/* Exercise card */}
       <div className="ws-exercise-card">
-        <div className="ws-ex-index">Übung {exIdx + 1} von {exercises.length}</div>
+        <div className="ws-ex-index">{t('session.exercise_of', { current: exIdx + 1, total: exercises.length })}</div>
         <div className="ws-ex-name">{currentEx.exercise_name}</div>
 
         <div className="ws-set-row">
           {allSetsInExDone ? (
-            <span className="ws-set-badge ws-set-done">✓ Alle Sätze erledigt</span>
+            <span className="ws-set-badge ws-set-done">{t('session.set_done')}</span>
           ) : (
             <span className="ws-set-badge">
-              Satz {setsDoneInCurrent + 1} von {currentEx.sets}
+              {t('session.set_progress', { current: setsDoneInCurrent + 1, total: currentEx.sets })}
             </span>
           )}
           <span className="ws-reps-badge">{currentEx.reps_or_duration}</span>
@@ -2706,14 +2620,14 @@ function WorkoutSession({ workout, token, onClose }) {
 
         {/* Instructions */}
         <div className="ws-instructions">
-          <div className="ws-section-label">Ausführung</div>
+          <div className="ws-section-label">{t('session.instructions')}</div>
           <p>{currentEx.instructions}</p>
         </div>
 
         {/* Common mistakes */}
         {currentEx.common_mistakes && (
           <div className="ws-mistakes">
-            <div className="ws-section-label">Häufiger Fehler</div>
+            <div className="ws-section-label">{t('session.mistakes')}</div>
             <p>{currentEx.common_mistakes}</p>
           </div>
         )}
@@ -2724,11 +2638,11 @@ function WorkoutSession({ workout, token, onClose }) {
             <div className="ws-countdown">{fmtTime(countdown ?? timerSecs)}</div>
             {!countdownActive ? (
               <button className="ws-timer-btn" onClick={() => { setCountdown(timerSecs); setCountdownActive(true); }}>
-                {countdown === 0 ? 'Nochmal' : 'Timer starten'}
+                {countdown === 0 ? t('session.timer_again') : t('session.timer_start')}
               </button>
             ) : (
               <button className="ws-timer-btn ws-timer-stop" onClick={() => { setCountdownActive(false); }}>
-                Stopp
+                {t('session.timer_stop')}
               </button>
             )}
           </div>
@@ -2737,7 +2651,7 @@ function WorkoutSession({ workout, token, onClose }) {
         {/* Video link */}
         {currentEx.video_url && (
           <a className="ws-video-link" href={currentEx.video_url} target="_blank" rel="noopener noreferrer">
-            Video ansehen →
+            {t('session.video_link')}
           </a>
         )}
       </div>
@@ -2746,10 +2660,10 @@ function WorkoutSession({ workout, token, onClose }) {
       <div className="ws-controls">
         <div className="ws-nav">
           <button className="ws-nav-btn" onClick={() => goToEx(exIdx - 1)} disabled={exIdx === 0}>
-            ← Zurück
+            {t('session.prev')}
           </button>
           <button className="ws-nav-btn" onClick={() => goToEx(exIdx + 1)} disabled={exIdx === exercises.length - 1}>
-            Weiter →
+            {t('session.next')}
           </button>
         </div>
         <button
@@ -2757,7 +2671,7 @@ function WorkoutSession({ workout, token, onClose }) {
           onClick={markSetComplete}
           disabled={allSetsInExDone}
         >
-          {allSetsInExDone ? '✓ Alle Sätze erledigt' : 'Satz abschließen'}
+          {allSetsInExDone ? t('session.set_done') : t('session.complete_set')}
         </button>
       </div>
 
@@ -2783,6 +2697,7 @@ function WorkoutSession({ workout, token, onClose }) {
 // ── WorkoutCard ───────────────────────────────────────────────────
 
 function WorkoutCard({ workout, breakdown, scheduleTime, token }) {
+  const { t } = useLanguage();
   const [sessionActive, setSessionActive] = useState(false);
   const [expanded,      setExpanded]      = useState(false);
 
@@ -2800,25 +2715,25 @@ function WorkoutCard({ workout, breakdown, scheduleTime, token }) {
     <div className="workout-action-card">
       <div className="workout-action-header">
         <div>
-          <div className="workout-action-label">Heutiges Training</div>
+          <div className="workout-action-label">{t('workout.label')}</div>
           <div className="workout-action-name">{workout.name}</div>
           <div className="workout-action-meta">
             <span className="wa-meta-chip">{scheduleTime}</span>
-            <span className="wa-meta-chip">{breakdown.total_minutes} min</span>
+            <span className="wa-meta-chip">{breakdown.total_minutes} {t('workout.min')}</span>
             <span className="wa-meta-chip">{workout.intensity}</span>
             <span className="wa-meta-chip">{workout.level}</span>
           </div>
         </div>
         <button className="btn-start-workout" onClick={() => setSessionActive(true)}>
-          Training starten
+          {t('workout.start_btn')}
         </button>
       </div>
 
       <div className="duration-chips" style={{ marginTop: '0.75rem' }}>
-        <span className="duration-chip warmup">Aufwärmen {breakdown.warmup_minutes} min</span>
-        <span className="duration-chip main">Training {breakdown.main_training_minutes} min</span>
-        <span className="duration-chip cooldown">Cooldown {breakdown.cooldown_minutes} min</span>
-        <span className="duration-chip total">Gesamt {breakdown.total_minutes} min</span>
+        <span className="duration-chip warmup">{t('workout.warmup')} {breakdown.warmup_minutes} {t('workout.min')}</span>
+        <span className="duration-chip main">{t('workout.main')} {breakdown.main_training_minutes} {t('workout.min')}</span>
+        <span className="duration-chip cooldown">{t('workout.cooldown')} {breakdown.cooldown_minutes} {t('workout.min')}</span>
+        <span className="duration-chip total">{t('workout.total')} {breakdown.total_minutes} {t('workout.min')}</span>
       </div>
 
       {workout.description && (
@@ -2826,7 +2741,7 @@ function WorkoutCard({ workout, breakdown, scheduleTime, token }) {
       )}
 
       <button className="btn-show-exercises" onClick={() => setExpanded(e => !e)}>
-        {expanded ? 'Übungen schließen' : 'Übungen anzeigen'}
+        {expanded ? t('workout.hide_exercises') : t('workout.show_exercises')}
       </button>
 
       {expanded && (
@@ -2843,12 +2758,12 @@ function WorkoutCard({ workout, breakdown, scheduleTime, token }) {
               </div>
               {ex.common_mistakes && (
                 <div className="exercise-mistake-row">
-                  <span className="mistake-label">Häufiger Fehler:</span> {ex.common_mistakes}
+                  <span className="mistake-label">{t('workout.mistake_label')}</span> {ex.common_mistakes}
                 </div>
               )}
               <div className="exercise-video-row">
                 <a className="exercise-video-btn" href={ex.video_url} target="_blank" rel="noopener noreferrer">
-                  Video ansehen
+                  {t('workout.video_btn')}
                 </a>
               </div>
             </div>
@@ -2859,13 +2774,15 @@ function WorkoutCard({ workout, breakdown, scheduleTime, token }) {
   );
 }
 
+// Location labels come from t('meal.location_*') inside MealDeliveryCard
 const LOCATION_OPTIONS = [
-  { value: 'buero',      label: 'Büro',       api: 'office'  },
-  { value: 'zuhause',    label: 'Zuhause',    api: 'home'    },
-  { value: 'unterwegs',  label: 'Unterwegs',  api: 'travel'  },
+  { value: 'buero',     api: 'office'  },
+  { value: 'zuhause',   api: 'home'    },
+  { value: 'unterwegs', api: 'travel'  },
 ];
 
 function MealDeliveryCard({ label, meal, deliveryTime, mealType, token }) {
+  const { t } = useLanguage();
   const [location, setLocation]   = useState('buero');
   const [loading, setLoading]     = useState(false);
   const [orderId, setOrderId]     = useState(null);
@@ -2887,13 +2804,13 @@ function MealDeliveryCard({ label, meal, deliveryTime, mealType, token }) {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        setError(err.detail || 'Fehler bei der Bestätigung.');
+        setError(err.detail || t('meal.error_confirm'));
       } else {
         const data = await res.json();
         setOrderId(data.order_id);
       }
     } catch {
-      setError('Verbindung zum Server fehlgeschlagen.');
+      setError(t('meal.error_connection'));
     } finally {
       setLoading(false);
     }
@@ -2923,26 +2840,29 @@ function MealDeliveryCard({ label, meal, deliveryTime, mealType, token }) {
       {!confirmed ? (
         <>
           <div className="location-picker">
-            {LOCATION_OPTIONS.map(opt => (
-              <button
-                key={opt.value}
-                className={`location-btn ${location === opt.value ? 'active' : ''}`}
-                onClick={() => setLocation(opt.value)}
-                disabled={loading}
-              >
-                {opt.label}
-              </button>
-            ))}
+            {LOCATION_OPTIONS.map(opt => {
+              const locLabel = { buero: t('meal.location_office'), zuhause: t('meal.location_home'), unterwegs: t('meal.location_travel') }[opt.value];
+              return (
+                <button
+                  key={opt.value}
+                  className={`location-btn ${location === opt.value ? 'active' : ''}`}
+                  onClick={() => setLocation(opt.value)}
+                  disabled={loading}
+                >
+                  {locLabel}
+                </button>
+              );
+            })}
           </div>
           {error && <div style={{ fontSize: '0.8rem', color: 'var(--danger)', marginBottom: '0.5rem' }}>{error}</div>}
           <button className="btn-confirm-delivery" onClick={handleConfirm} disabled={loading}>
-            {loading ? 'Wird bestätigt …' : 'Lieferung bestätigen'}
+            {loading ? t('meal.confirming') : t('meal.confirm_btn')}
           </button>
         </>
       ) : (
         <div className="delivery-confirmed-state">
           <span className="delivery-check">✓</span>
-          <span>Bestätigt · {LOCATION_OPTIONS.find(o => o.value === location)?.label} · {deliveryTime} · #{orderId}</span>
+          <span>{t('meal.confirmed')} · {{ buero: t('meal.location_office'), zuhause: t('meal.location_home'), unterwegs: t('meal.location_travel') }[location]} · {deliveryTime} · #{orderId}</span>
         </div>
       )}
     </div>
@@ -2952,6 +2872,7 @@ function MealDeliveryCard({ label, meal, deliveryTime, mealType, token }) {
 // ── CalendarEventsSection ─────────────────────────────────────────
 
 function CalendarEventsSection({ events, onChange }) {
+  const { t } = useLanguage();
   const [newTitle,        setNewTitle]        = useState('');
   const [newStart,        setNewStart]        = useState('');
   const [newEnd,          setNewEnd]          = useState('');
@@ -2968,28 +2889,33 @@ function CalendarEventsSection({ events, onChange }) {
 
   const removeEvent = (idx) => onChange(events.filter((_, i) => i !== idx));
 
-  const selectPreset = (p) => { setSelectedPreset(p.id); onChange(p.events); };
-  const clearAll     = ()  => { setSelectedPreset(null);  onChange([]);       };
+  const selectPreset = (id, evs) => { setSelectedPreset(id); onChange(evs); };
+  const clearAll     = ()        => { setSelectedPreset(null); onChange([]); };
 
-  const dayLoad     = calcDayLoad(events);
-  const aiAdj       = calcAIAdjustments(events);
+  const dayLoad = calcDayLoad(events);
+  const aiAdj   = calcAIAdjustments(events, t);
 
-  const LOAD_CONFIG = {
-    low:    { label: '🟢 Wenig Belastung',     cls: 'cal-load-low'    },
-    medium: { label: '🟡 Moderate Belastung',  cls: 'cal-load-medium' },
-    high:   { label: '🔴 Hohe Belastung',      cls: 'cal-load-high'   },
-  };
+  const LOAD_CLS = { low: 'cal-load-low', medium: 'cal-load-medium', high: 'cal-load-high' };
+  const LOAD_LABEL = { low: t('cal.load_low'), medium: t('cal.load_medium'), high: t('cal.load_high') };
+
+  // Preset definitions: id → { labelKey, events }
+  const PRESETS = [
+    { id: 'entspannt',      labelKey: 'relaxed',  events: CALENDAR_PRESET_EVENTS.entspannt      },
+    { id: 'meetings',       labelKey: 'meetings', events: CALENDAR_PRESET_EVENTS.meetings       },
+    { id: 'vollerKalender', labelKey: 'full',     events: CALENDAR_PRESET_EVENTS.vollerKalender },
+    { id: 'reisetag',       labelKey: 'travel',   events: CALENDAR_PRESET_EVENTS.reisetag       },
+  ];
 
   return (
     <div className="cal-section">
 
       {/* ── Header ── */}
       <div className="cal-section-header">
-        <div className="cal-section-title">📅 Wie sieht dein Tag heute aus?</div>
-        <div className="cal-section-sub">Die AI passt Training, Mahlzeiten und Regeneration automatisch an deinen Tagesablauf an.</div>
+        <div className="cal-section-title">{t('cal.section_title')}</div>
+        <div className="cal-section-sub">{t('cal.section_sub')}</div>
         {events.length > 0 && (
-          <span className={`cal-day-load ${LOAD_CONFIG[dayLoad].cls}`}>
-            {LOAD_CONFIG[dayLoad].label}
+          <span className={`cal-day-load ${LOAD_CLS[dayLoad]}`}>
+            {LOAD_LABEL[dayLoad]}
           </span>
         )}
       </div>
@@ -2997,15 +2923,15 @@ function CalendarEventsSection({ events, onChange }) {
       {/* ── Presets ── */}
       <div className="cal-presets">
         <button className="cal-preset-btn cal-preset-clear" onClick={clearAll}>
-          Leeren
+          {t('calendar_presets.clear')}
         </button>
-        {CALENDAR_PRESETS.map(p => (
+        {PRESETS.map(p => (
           <button
             key={p.id}
             className={`cal-preset-btn ${selectedPreset === p.id ? 'cal-preset-active' : ''}`}
-            onClick={() => selectPreset(p)}
+            onClick={() => selectPreset(p.id, p.events)}
           >
-            {p.label}
+            {t(`calendar_presets.${p.labelKey}`)}
           </button>
         ))}
       </div>
@@ -3017,7 +2943,7 @@ function CalendarEventsSection({ events, onChange }) {
             <div key={i} className="cal-event-item">
               <span className="cal-event-title">{ev.title}</span>
               <span className="cal-event-time">{ev.start_time} – {ev.end_time}</span>
-              <button className="cal-event-remove" onClick={() => removeEvent(i)} title="Entfernen">×</button>
+              <button className="cal-event-remove" onClick={() => removeEvent(i)} title={t('cal.remove_event')}>×</button>
             </div>
           ))}
         </div>
@@ -3028,10 +2954,10 @@ function CalendarEventsSection({ events, onChange }) {
         <div className="cal-ai-card">
           <div className="cal-ai-card-header">
             <span>🤖</span>
-            <span className="cal-ai-card-title">AI Anpassungen</span>
+            <span className="cal-ai-card-title">{t('cal.ai_adjustments')}</span>
           </div>
           <div className="cal-ai-scenario">{aiAdj.scenario}</div>
-          <div className="cal-ai-adj-label">Änderungen:</div>
+          <div className="cal-ai-adj-label">{t('cal.ai_changes')}</div>
           <div className="cal-ai-adjustments">
             {aiAdj.adjustments.map((adj, i) => (
               <div key={i} className="cal-ai-adj-item">
@@ -3044,36 +2970,36 @@ function CalendarEventsSection({ events, onChange }) {
           {/* Before / After */}
           <div className="cal-ba-compare">
             <div className="cal-ba-col">
-              <div className="cal-ba-col-label">Ohne Anpassung</div>
+              <div className="cal-ba-col-label">{t('cal.without')}</div>
               <div className="cal-ba-item">
                 <span className="cal-ba-icon">🏋️</span>
                 <div>
-                  <div className="cal-ba-name">Workout</div>
+                  <div className="cal-ba-name">{t('cal.workout')}</div>
                   <div className="cal-ba-val">55 min</div>
                 </div>
               </div>
               <div className="cal-ba-item">
                 <span className="cal-ba-icon">🌅</span>
                 <div>
-                  <div className="cal-ba-name">Lunch</div>
+                  <div className="cal-ba-name">{t('cal.lunch')}</div>
                   <div className="cal-ba-val">12:30</div>
                 </div>
               </div>
             </div>
             <div className="cal-ba-arrow">→</div>
             <div className="cal-ba-col cal-ba-after">
-              <div className="cal-ba-col-label">Mit AI Anpassung</div>
+              <div className="cal-ba-col-label">{t('cal.with_ai')}</div>
               <div className="cal-ba-item">
                 <span className="cal-ba-icon">🏋️</span>
                 <div>
-                  <div className="cal-ba-name">Workout</div>
+                  <div className="cal-ba-name">{t('cal.workout')}</div>
                   <div className={`cal-ba-val ${aiAdj.workoutAfter !== '55 min' ? 'cal-ba-changed' : ''}`}>{aiAdj.workoutAfter}</div>
                 </div>
               </div>
               <div className="cal-ba-item">
                 <span className="cal-ba-icon">🌅</span>
                 <div>
-                  <div className="cal-ba-name">Lunch</div>
+                  <div className="cal-ba-name">{t('cal.lunch')}</div>
                   <div className={`cal-ba-val ${aiAdj.lunchAfter !== '12:30' ? 'cal-ba-changed' : ''}`}>{aiAdj.lunchAfter}</div>
                 </div>
               </div>
@@ -3084,11 +3010,11 @@ function CalendarEventsSection({ events, onChange }) {
 
       {/* ── Add event form ── */}
       <div className="cal-add-form-wrap">
-        <div className="cal-add-form-label">➕ Termin hinzufügen</div>
+        <div className="cal-add-form-label">{t('cal.add_event')}</div>
         <div className="cal-add-form">
           <input
             type="text"
-            placeholder="z. B. Kundentermin, Team Meeting, Reise …"
+            placeholder={t('cal.event_placeholder')}
             value={newTitle}
             onChange={e => setNewTitle(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && addEvent()}
@@ -3096,7 +3022,7 @@ function CalendarEventsSection({ events, onChange }) {
           <input type="time" value={newStart} onChange={e => setNewStart(e.target.value)} />
           <input type="time" value={newEnd}   onChange={e => setNewEnd(e.target.value)}   />
           <button className="cal-add-btn" onClick={addEvent} disabled={!canAdd}>
-            + Hinzufügen
+            {t('cal.add_btn')}
           </button>
         </div>
       </div>
@@ -3105,10 +3031,10 @@ function CalendarEventsSection({ events, onChange }) {
       <div className="cal-gcal-cta">
         <div className="cal-gcal-icon">🔗</div>
         <div className="cal-gcal-text">
-          <div className="cal-gcal-title">Google Calendar verbinden</div>
-          <div className="cal-gcal-sub">Die AI erkennt automatisch Meetings, Reisen und freie Trainingsfenster – kein manuelles Eintragen nötig.</div>
+          <div className="cal-gcal-title">{t('cal.gcal_title')}</div>
+          <div className="cal-gcal-sub">{t('cal.gcal_sub')}</div>
         </div>
-        <button className="cal-gcal-btn" disabled>Bald verfügbar</button>
+        <button className="cal-gcal-btn" disabled>{t('cal.gcal_btn')}</button>
       </div>
 
     </div>
@@ -3118,16 +3044,18 @@ function CalendarEventsSection({ events, onChange }) {
 // ── StepIndicator ─────────────────────────────────────────────────
 
 function StepIndicator({ step }) {
+  const { t } = useLanguage();
+  const steps = t('steps');
   return (
     <div className="steps">
-      {STEPS.map((s, i) => {
-        const num  = i + 1;
+      {steps.map((label, i) => {
+        const num    = i + 1;
         const active = num === step;
         const done   = num < step;
         return (
-          <div key={s.label} className={`step-item ${active ? 'active' : ''} ${done ? 'done' : ''}`}>
+          <div key={label} className={`step-item ${active ? 'active' : ''} ${done ? 'done' : ''}`}>
             <div className="step-dot">{done ? '✓' : num}</div>
-            <div className="step-label">{s.label}</div>
+            <div className="step-label">{label}</div>
           </div>
         );
       })}
@@ -3135,9 +3063,39 @@ function StepIndicator({ step }) {
   );
 }
 
+// ── LanguageSelectionScreen ───────────────────────────────────────
+
+function LanguageSelectionScreen({ onSelect }) {
+  const { t } = useLanguage();
+  return (
+    <div className="lang-select-screen">
+      <div className="lang-select-card">
+        <div className="lang-select-title">{t('lang_select.title')}</div>
+        <div className="lang-select-sub">{t('lang_select.sub')}</div>
+        <div className="lang-select-options">
+          <button className="lang-select-btn" onClick={() => onSelect('de')}>
+            <span className="lang-select-flag">🇩🇪</span>
+            <span className="lang-select-label">{t('lang_select.de')}</span>
+          </button>
+          <button className="lang-select-btn" onClick={() => onSelect('en')}>
+            <span className="lang-select-flag">🇬🇧</span>
+            <span className="lang-select-label">{t('lang_select.en')}</span>
+          </button>
+          <button className="lang-select-btn lang-select-btn-auto" onClick={() => onSelect('auto')}>
+            <span className="lang-select-flag">🌐</span>
+            <span className="lang-select-label">{t('lang_select.auto')}</span>
+            <span className="lang-select-auto-sub">{t('lang_select.auto_sub')}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── AuthScreen ────────────────────────────────────────────────────
 
 function AuthScreen({ onAuth }) {
+  const { t } = useLanguage();
   const [mode, setMode]     = useState('login');
   const [form, setForm]     = useState({ name: '', email: '', password: '' });
   const [error, setError]   = useState('');
@@ -3158,8 +3116,8 @@ function AuthScreen({ onAuth }) {
       const res    = await fetch(`${API}${endpoint}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const result = await res.json();
       if (res.ok) { onAuth(result.access_token, result.user); }
-      else        { setError(result.detail || 'Fehler aufgetreten.'); }
-    } catch { setError('Verbindung zum Server fehlgeschlagen.'); }
+      else        { setError(result.detail || t('auth.error_generic')); }
+    } catch { setError(t('auth.error_connection')); }
     finally { setLoading(false); }
   };
 
@@ -3170,31 +3128,31 @@ function AuthScreen({ onAuth }) {
     <main className="main">
       <div className="card" style={{ maxWidth: 420, margin: '0 auto' }}>
         <div className="step-heading">
-          <h2>{mode === 'login' ? 'Willkommen zurück' : 'Konto erstellen'}</h2>
-          <p>{mode === 'login' ? 'Melde dich an, um deinen Tagesplan zu starten.' : 'Erstelle dein NurtureAI-Konto – kostenlos.'}</p>
+          <h2>{mode === 'login' ? t('auth.welcome_back') : t('auth.create_account')}</h2>
+          <p>{mode === 'login' ? t('auth.login_sub') : t('auth.register_sub')}</p>
         </div>
         {mode === 'register' && (
           <div className="form-group">
-            <label>Vorname</label>
-            <input name="name" value={form.name} onChange={handleChange} placeholder="z. B. Max" />
+            <label>{t('auth.first_name')}</label>
+            <input name="name" value={form.name} onChange={handleChange} placeholder="e.g. Max" />
           </div>
         )}
         <div className="form-group">
-          <label>E-Mail</label>
-          <input name="email" type="email" value={form.email} onChange={handleChange} placeholder="deine@email.de" />
+          <label>{t('auth.email')}</label>
+          <input name="email" type="email" value={form.email} onChange={handleChange} placeholder={t('auth.email_placeholder')} />
         </div>
         <div className="form-group">
-          <label>Passwort</label>
-          <input name="password" type="password" value={form.password} onChange={handleChange} placeholder="Mindestens 8 Zeichen" />
+          <label>{t('auth.password')}</label>
+          <input name="password" type="password" value={form.password} onChange={handleChange} placeholder={t('auth.password_hint')} />
         </div>
         {error && <div className="auth-error">{error}</div>}
         <button className="btn btn-primary" style={{ width: '100%', marginTop: '0.5rem' }} onClick={handleSubmit} disabled={isDisabled}>
-          {loading ? '...' : mode === 'login' ? 'Anmelden' : 'Registrieren'}
+          {loading ? '...' : mode === 'login' ? t('auth.login') : t('auth.register')}
         </button>
         <div className="auth-toggle">
           {mode === 'login'
-            ? (<>Noch kein Konto?{' '}<button onClick={() => switchMode('register')}>Registrieren</button></>)
-            : (<>Bereits registriert?{' '}<button onClick={() => switchMode('login')}>Anmelden</button></>)}
+            ? (<>{t('auth.no_account')}{' '}<button onClick={() => switchMode('register')}>{t('auth.register')}</button></>)
+            : (<>{t('auth.has_account')}{' '}<button onClick={() => switchMode('login')}>{t('auth.login')}</button></>)}
         </div>
       </div>
     </main>
@@ -3204,6 +3162,17 @@ function AuthScreen({ onAuth }) {
 // ── App ───────────────────────────────────────────────────────────
 
 export default function App() {
+  const { t, language, setLanguage } = useLanguage();
+
+  // Part 3: First-launch language detection
+  const [showLangSelect, setShowLangSelect] = useState(() => resolveInitialLanguage() === null);
+
+  const handleLangSelect = (lang) => {
+    persistLanguage(lang);
+    setLanguage(lang);
+    setShowLangSelect(false);
+  };
+
   const [token, setToken]       = useState(() => localStorage.getItem('nurture_token'));
   const [authUser, setAuthUser] = useState(() => {
     const saved = localStorage.getItem('nurture_user');
@@ -3326,6 +3295,8 @@ export default function App() {
       ? parseInt(profile.available_training_window_minutes) : null;
 
     try {
+      const langPayload = languagePayload(language);
+
       const [planRes, dailyRes] = await Promise.all([
         fetch(`${API}/formdata`, {
           method: 'POST', headers: authHeaders,
@@ -3335,6 +3306,7 @@ export default function App() {
             ziel: profile.ziel, ernaehrung: profile.ernaehrung,
             supplements: profile.supplements, level: profile.level,
             training_days: parseInt(profile.training_days), equipment: profile.equipment,
+            ...langPayload,
           }),
         }),
         fetch(`${API}/api/health-autopilot/daily-decision`, {
@@ -3356,6 +3328,7 @@ export default function App() {
               available_training_window_minutes: windowMinutes,
               calendar_events: calendarEvents,
             },
+            ...langPayload,
           }),
         }),
       ]);
@@ -3372,10 +3345,10 @@ export default function App() {
         refreshProgressDashboard(profile.name);
       } else {
         setGenError(planData.status !== 'ok'
-          ? 'Fehler beim Wochenplan: ' + (planData.message || 'Unbekannter Fehler.')
-          : 'Fehler beim Tagesautopilot: ' + (dailyData.detail || 'Unbekannter Fehler.'));
+          ? t('errors.week_plan') + (planData.message || t('errors.unknown'))
+          : t('errors.daily_plan') + (dailyData.detail || t('errors.unknown')));
       }
-    } catch { setGenError('Verbindung zum Server fehlgeschlagen. Bitte erneut versuchen.'); }
+    } catch { setGenError(t('errors.connection')); }
     finally { setGenerating(false); }
   };
 
@@ -3394,8 +3367,8 @@ export default function App() {
       if (res.status === 401) { handleLogout(); return; }
       const result = await res.json();
       if (result.status === 'ok') { setOrderConfirmation(result); setSelectedSkus(new Set()); }
-      else { alert('Bestellfehler: ' + result.detail); }
-    } catch { alert('Verbindung zum Server fehlgeschlagen.'); }
+      else { alert(t('ordering.order_error') + result.detail); }
+    } catch { alert(t('ordering.order_error_connection')); }
     finally { setOrderLoading(false); }
   };
 
@@ -3414,20 +3387,38 @@ export default function App() {
 
   // ── Render ─────────────────────────────────────────────────────
 
+  // Part 2: First-launch language selection
+  if (showLangSelect) {
+    return <LanguageSelectionScreen onSelect={handleLangSelect} />;
+  }
+
   return (
     <div className="app">
       <header className="header">
         <div className="header-inner">
           <div className="logo">Nurture<span>AI</span></div>
-          <div className="tagline">Dein persönlicher AI Health Autopilot</div>
-          {token && authUser && (
-            <div className="header-user">
-              <span>{authUser.name}</span>
-              <button className="btn btn-ghost" style={{ padding: '0.4rem 0.875rem', fontSize: '0.825rem' }} onClick={handleLogout}>
-                Abmelden
-              </button>
+          <div className="tagline">{t('header.tagline')}</div>
+          <div className="header-right">
+            {/* Part 9: Language switcher */}
+            <div className="lang-switcher">
+              <button
+                className={`lang-btn ${language === 'de' ? 'lang-btn-active' : ''}`}
+                onClick={() => setLanguage('de')}
+              >🇩🇪</button>
+              <button
+                className={`lang-btn ${language === 'en' ? 'lang-btn-active' : ''}`}
+                onClick={() => setLanguage('en')}
+              >🇬🇧</button>
             </div>
-          )}
+            {token && authUser && (
+              <div className="header-user">
+                <span>{authUser.name}</span>
+                <button className="btn btn-ghost" style={{ padding: '0.4rem 0.875rem', fontSize: '0.825rem' }} onClick={handleLogout}>
+                  {t('auth.logout')}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
@@ -3442,9 +3433,9 @@ export default function App() {
               <div className="spinner-wrapper" style={{ padding: '4rem 1rem' }}>
                 <div className="spinner" />
                 <div style={{ textAlign: 'center' }}>
-                  <strong>Dein Tages- und Wochenplan wird erstellt …</strong>
+                  <strong>{t('generating.title')}</strong>
                   <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>
-                    Das dauert ca. 15 Sekunden
+                    {t('generating.sub')}
                   </div>
                 </div>
               </div>
@@ -3459,38 +3450,38 @@ export default function App() {
               {step === 1 && (
                 <>
                   <div className="step-heading">
-                    <h2>Erzähl uns von dir</h2>
-                    <p>Deine Basisdaten personalisieren Tagesplan und Wochenplan.</p>
+                    <h2>{t('step1.title')}</h2>
+                    <p>{t('step1.sub')}</p>
                   </div>
                   <div className="form-row">
                     <div className="form-group">
-                      <label>Vorname</label>
-                      <input name="name" value={profile.name} onChange={handleChange} placeholder="z. B. Max" />
+                      <label>{t('step1.name')}</label>
+                      <input name="name" value={profile.name} onChange={handleChange} placeholder={t('step1.name_placeholder')} />
                     </div>
                     <div className="form-group">
-                      <label>Geschlecht</label>
+                      <label>{t('step1.gender')}</label>
                       <select name="gender" value={profile.gender} onChange={handleChange}>
-                        <option value="">Bitte wählen</option>
-                        <option value="male">Männlich</option>
-                        <option value="female">Weiblich</option>
-                        <option value="other">Divers</option>
+                        <option value="">{t('step1.gender_default')}</option>
+                        <option value="male">{t('step1.gender_male')}</option>
+                        <option value="female">{t('step1.gender_female')}</option>
+                        <option value="other">{t('step1.gender_other')}</option>
                       </select>
                     </div>
                   </div>
                   <div className="form-row">
                     <div className="form-group">
-                      <label>Alter</label>
-                      <input name="alter" type="number" value={profile.alter} onChange={handleChange} placeholder="z. B. 32" />
+                      <label>{t('step1.age')}</label>
+                      <input name="alter" type="number" value={profile.alter} onChange={handleChange} placeholder={t('step1.age_placeholder')} />
                     </div>
                     <div className="form-group">
-                      <label>Gewicht (kg)</label>
-                      <input name="gewicht" type="number" value={profile.gewicht} onChange={handleChange} placeholder="z. B. 80" />
+                      <label>{t('step1.weight')}</label>
+                      <input name="gewicht" type="number" value={profile.gewicht} onChange={handleChange} placeholder={t('step1.weight_placeholder')} />
                     </div>
                   </div>
                   <div className="form-group" style={{ marginTop: '1.25rem' }}>
-                    <label>Beruf <span className="form-optional">(optional — verbessert die Gesundheitsanalyse)</span></label>
+                    <label>{t('step1.profession')} <span className="form-optional">{t('step1.profession_optional')}</span></label>
                     <select name="profession" value={profile.profession} onChange={handleChange}>
-                      <option value="">Beruf auswählen …</option>
+                      <option value="">{t('step1.profession_default')}</option>
                       {PROFESSION_OPTIONS.map(p => (
                         <option key={p.id} value={p.id}>{p.label}</option>
                       ))}
@@ -3498,13 +3489,13 @@ export default function App() {
                   </div>
 
                   <div className="form-group" style={{ marginTop: '1rem' }}>
-                    <label>Körperbeschwerden <span className="form-optional">(optional — Schmerzstellen auswählen)</span></label>
+                    <label>{t('step1.pain_areas')} <span className="form-optional">{t('step1.pain_optional')}</span></label>
                     <PainAreaSelector selectedAreas={painAreas} onChange={setPainAreas} />
                   </div>
 
                   <div className="form-actions">
                     <span />
-                    <button className="btn btn-primary" onClick={() => setStep(2)} disabled={!step1Valid}>Weiter →</button>
+                    <button className="btn btn-primary" onClick={() => setStep(2)} disabled={!step1Valid}>{t('step1.next')}</button>
                   </div>
                 </>
               )}
@@ -3512,46 +3503,46 @@ export default function App() {
               {step === 2 && (
                 <>
                   <div className="step-heading">
-                    <h2>Deine Ziele &amp; Ernährung</h2>
-                    <p>Damit wir deinen Ernährungsplan und deine Mahlzeiten optimal abstimmen.</p>
+                    <h2>{t('step2.title')}</h2>
+                    <p>{t('step2.sub')}</p>
                   </div>
                   <div className="form-row">
                     <div className="form-group">
-                      <label>Mein Ziel</label>
+                      <label>{t('step2.goal')}</label>
                       <select name="ziel" value={profile.ziel} onChange={handleChange}>
-                        <option value="">Bitte wählen</option>
-                        <option value="Muskelaufbau">Muskelaufbau</option>
-                        <option value="Fettabbau">Fettabbau</option>
-                        <option value="Gesund bleiben">Gesund bleiben</option>
+                        <option value="">{t('step2.goal_default')}</option>
+                        <option value="Muskelaufbau">{t('step2.goal_muscle')}</option>
+                        <option value="Fettabbau">{t('step2.goal_fat')}</option>
+                        <option value="Gesund bleiben">{t('step2.goal_health')}</option>
                       </select>
                     </div>
                     <div className="form-group">
-                      <label>Ernährungsstil</label>
+                      <label>{t('step2.diet')}</label>
                       <select name="ernaehrung" value={profile.ernaehrung} onChange={handleChange}>
-                        <option value="">Bitte wählen</option>
-                        <option value="Mischkost">Mischkost</option>
-                        <option value="Vegan">Vegan</option>
-                        <option value="Vegetarisch">Vegetarisch</option>
-                        <option value="Halal">Halal</option>
+                        <option value="">{t('step2.diet_default')}</option>
+                        <option value="Mischkost">{t('step2.diet_mixed')}</option>
+                        <option value="Vegan">{t('step2.diet_vegan')}</option>
+                        <option value="Vegetarisch">{t('step2.diet_vegetarian')}</option>
+                        <option value="Halal">{t('step2.diet_halal')}</option>
                       </select>
                     </div>
                   </div>
                   <div className="form-group">
-                    <label>Trainingslevel</label>
+                    <label>{t('step2.level')}</label>
                     <select name="level" value={profile.level} onChange={handleChange}>
-                      <option value="">Bitte wählen</option>
-                      <option value="Einsteiger">Einsteiger</option>
-                      <option value="Fortgeschrittene">Fortgeschrittene</option>
-                      <option value="Advanced">Advanced</option>
+                      <option value="">{t('step2.level_default')}</option>
+                      <option value="Einsteiger">{t('step2.level_beginner')}</option>
+                      <option value="Fortgeschrittene">{t('step2.level_intermediate')}</option>
+                      <option value="Advanced">{t('step2.level_advanced')}</option>
                     </select>
                   </div>
                   <label className="checkbox-group">
                     <input type="checkbox" name="supplements" checked={profile.supplements} onChange={handleChange} />
-                    <span>Supplement-Empfehlungen gewünscht</span>
+                    <span>{t('step2.supplements')}</span>
                   </label>
                   <div className="form-actions">
-                    <button className="btn btn-ghost" onClick={() => setStep(1)}>← Zurück</button>
-                    <button className="btn btn-primary" onClick={() => setStep(3)} disabled={!step2Valid}>Weiter →</button>
+                    <button className="btn btn-ghost" onClick={() => setStep(1)}>{t('step2.back')}</button>
+                    <button className="btn btn-primary" onClick={() => setStep(3)} disabled={!step2Valid}>{t('step2.next')}</button>
                   </div>
                 </>
               )}
@@ -3559,74 +3550,74 @@ export default function App() {
               {step === 3 && (
                 <>
                   <div className="step-heading">
-                    <h2>Training &amp; Tageskontext</h2>
-                    <p>Trainingsdetails für den Wochenplan und der heutige Kontext für die Tagesanalyse.</p>
+                    <h2>{t('step3.title')}</h2>
+                    <p>{t('step3.sub')}</p>
                   </div>
 
-                  <div className="form-section-label">Training</div>
+                  <div className="form-section-label">{t('step3.section_training')}</div>
                   <div className="form-row">
                     <div className="form-group">
-                      <label>Trainingstage pro Woche</label>
+                      <label>{t('step3.training_days')}</label>
                       <select name="training_days" value={profile.training_days} onChange={handleChange}>
-                        <option value="">Bitte wählen</option>
-                        {[1, 2, 3, 4, 5, 6].map(n => (<option key={n} value={n}>{n}x pro Woche</option>))}
+                        <option value="">{t('step3.training_default')}</option>
+                        {[1, 2, 3, 4, 5, 6].map(n => (<option key={n} value={n}>{n}{t('step3.training_unit')}</option>))}
                       </select>
                     </div>
                     <div className="form-group">
-                      <label>Verfügbares Equipment (optional)</label>
-                      <input name="equipment" value={profile.equipment} onChange={handleChange} placeholder="z. B. Kurzhanteln, kein Equipment" />
+                      <label>{t('step3.equipment')}</label>
+                      <input name="equipment" value={profile.equipment} onChange={handleChange} placeholder={t('step3.equipment_placeholder')} />
                     </div>
                   </div>
 
-                  <div className="form-section-label" style={{ marginTop: '1.25rem' }}>Heute</div>
+                  <div className="form-section-label" style={{ marginTop: '1.25rem' }}>{t('step3.section_today')}</div>
                   <div className="form-row">
                     <div className="form-group">
-                      <label>Schlafstunden letzte Nacht</label>
-                      <input name="sleep_hours" type="number" min="0" max="24" step="0.5" value={profile.sleep_hours} onChange={handleChange} placeholder="z. B. 6.5" />
+                      <label>{t('step3.sleep_hours')}</label>
+                      <input name="sleep_hours" type="number" min="0" max="24" step="0.5" value={profile.sleep_hours} onChange={handleChange} placeholder={t('step3.sleep_placeholder')} />
                     </div>
                     <div className="form-group">
-                      <label>Meetings heute</label>
-                      <input name="meetings_count" type="number" min="0" value={profile.meetings_count} onChange={handleChange} placeholder="z. B. 4" />
+                      <label>{t('step3.meetings')}</label>
+                      <input name="meetings_count" type="number" min="0" value={profile.meetings_count} onChange={handleChange} placeholder={t('step3.meetings_placeholder')} />
                     </div>
                   </div>
                   <div className="form-row">
                     <div className="form-group">
-                      <label>Verfügbares Zeitfenster Training (min, optional)</label>
-                      <input name="available_training_window_minutes" type="number" min="5" max="240" value={profile.available_training_window_minutes} onChange={handleChange} placeholder="z. B. 45" />
+                      <label>{t('step3.window')}</label>
+                      <input name="available_training_window_minutes" type="number" min="5" max="240" value={profile.available_training_window_minutes} onChange={handleChange} placeholder={t('step3.window_placeholder')} />
                     </div>
                     <div className="form-group" />
                   </div>
                   <div className="form-group">
-                    <label>Stresslevel &mdash; <strong style={{ color: 'var(--primary)' }}>{profile.stress_level}/10</strong></label>
+                    <label>{t('step3.stress')} &mdash; <strong style={{ color: 'var(--primary)' }}>{profile.stress_level}/10</strong></label>
                     <input type="range" name="stress_level" min="1" max="10" value={profile.stress_level} onChange={handleChange} className="stress-slider" />
-                    <div className="stress-labels"><span>Entspannt</span><span>Extrem</span></div>
+                    <div className="stress-labels"><span>{t('step3.stress_low')}</span><span>{t('step3.stress_high')}</span></div>
                   </div>
 
-                  <div className="form-section-label" style={{ marginTop: '1.25rem' }}>Kalender heute</div>
+                  <div className="form-section-label" style={{ marginTop: '1.25rem' }}>{t('step3.section_calendar')}</div>
                   <CalendarEventsSection events={calendarEvents} onChange={setCalendarEvents} />
 
                   {profile.gender === 'female' && (
                     <div className="cycle-section">
-                      <div className="cycle-section-title">Zyklustracking</div>
+                      <div className="cycle-section-title">{t('step3.cycle_title')}</div>
                       <label className="checkbox-group" style={{ marginBottom: '0.75rem' }}>
                         <input type="checkbox" name="cycle_tracking_enabled" checked={profile.cycle_tracking_enabled} onChange={handleChange} />
-                        <span>Zyklusphase in Trainingsempfehlung einbeziehen</span>
+                        <span>{t('step3.cycle_include')}</span>
                       </label>
                       {profile.cycle_tracking_enabled && (
                         <>
                           <div className="form-row">
                             <div className="form-group">
-                              <label>Letzter Periodenstart</label>
+                              <label>{t('step3.period_start')}</label>
                               <input type="date" name="last_period_start_date" value={profile.last_period_start_date} onChange={handleChange} />
                             </div>
                             <div className="form-group">
-                              <label>Zykluslänge (Tage)</label>
+                              <label>{t('step3.cycle_length')}</label>
                               <input type="number" name="average_cycle_length" min="21" max="45" value={profile.average_cycle_length} onChange={handleChange} />
                             </div>
                           </div>
                           <div className="form-row">
                             <div className="form-group">
-                              <label>Periodendauer (Tage)</label>
+                              <label>{t('step3.period_length')}</label>
                               <input type="number" name="average_period_length" min="1" max="10" value={profile.average_period_length} onChange={handleChange} />
                             </div>
                             <div className="form-group" />
@@ -3639,9 +3630,9 @@ export default function App() {
                   {genError && <div className="auth-error" style={{ marginTop: '1rem' }}>{genError}</div>}
 
                   <div className="form-actions">
-                    <button className="btn btn-ghost" onClick={() => setStep(2)}>← Zurück</button>
+                    <button className="btn btn-ghost" onClick={() => setStep(2)}>{t('step3.back')}</button>
                     <button className="btn btn-primary" onClick={handleGenerate} disabled={!step3Valid}>
-                      Plan &amp; Tagesanalyse erstellen
+                      {t('step3.generate')}
                     </button>
                   </div>
                 </>
@@ -3665,12 +3656,12 @@ export default function App() {
                   <div className="results-bar-info">
                     <span className="results-bar-name">{profile.name}</span>
                     <span className="results-bar-meta">
-                      {GENDER_LABEL[profile.gender]} · {profile.ziel} · {profile.ernaehrung} · {profile.level}
-                      &nbsp;·&nbsp; {profile.sleep_hours}h Schlaf · Stress {profile.stress_level}/10
+                      {t(`gender_labels.${profile.gender}`)} · {profile.ziel} · {profile.ernaehrung} · {profile.level}
+                      &nbsp;·&nbsp; {profile.sleep_hours}h {t('results_bar.sleep')} · {t('results_bar.stress')} {profile.stress_level}/10
                     </span>
                   </div>
                   <button className="btn btn-ghost" style={{ fontSize: '0.825rem', padding: '0.35rem 0.875rem', whiteSpace: 'nowrap' }} onClick={handleRestart}>
-                    Neu starten
+                    {t('results_bar.restart')}
                   </button>
                 </div>
 
@@ -3724,11 +3715,11 @@ export default function App() {
 
                       {/* Meals */}
                       <div className="cmd-meals-section">
-                        <div className="cmd-meals-label">Deine Mahlzeiten heute</div>
+                        <div className="cmd-meals-label">{t('actions.meals_label')}</div>
                         <div className="cmd-meals-grid">
                           {dr.selected_lunch && (
                             <AIMealDeliveryCard
-                              label="Mittagessen"
+                              label={t('actions.lunch')}
                               meal={dr.selected_lunch}
                               deliveryTime={lunchTime}
                               mealType="lunch"
@@ -3739,7 +3730,7 @@ export default function App() {
                           )}
                           {dr.selected_dinner && (
                             <AIMealDeliveryCard
-                              label="Abendessen"
+                              label={t('actions.dinner')}
                               meal={dr.selected_dinner}
                               deliveryTime={dinnerTime}
                               mealType="dinner"
@@ -3837,9 +3828,9 @@ export default function App() {
                 {/* ══ MEAL ORDERING ══ */}
                 {results.matchedMeals.length > 0 && (
                   <div className="weekly-plan-section">
-                    <div className="weekly-plan-eyebrow">Mahlzeiten bestellen</div>
+                    <div className="weekly-plan-eyebrow">{t('ordering.eyebrow')}</div>
                     <div className="section-subtitle" style={{ marginBottom: '1rem' }}>
-                      Passend zu deinem Ziel – wähle aus, was du diese Woche bestellen möchtest.
+                      {t('ordering.sub')}
                     </div>
                     <div className="meals-grid">
                       {results.matchedMeals.map((meal) => {
@@ -3867,19 +3858,19 @@ export default function App() {
                     {selectedSkus.size > 0 && (
                       <div className="cart-bar">
                         <div className="cart-summary">
-                          <div className="cart-count">{selectedSkus.size} Mahlzeit{selectedSkus.size > 1 ? 'en' : ''} ausgewählt</div>
-                          <div className="cart-total">Gesamtbetrag: <strong>{cartTotal.toFixed(2)} EUR</strong></div>
+                          <div className="cart-count">{t('ordering.selected', { n: selectedSkus.size, suffix: selectedSkus.size > 1 ? t('ordering.selected_suffix_many') : t('ordering.selected_suffix_one') })}</div>
+                          <div className="cart-total">{t('ordering.total')} <strong>{cartTotal.toFixed(2)} EUR</strong></div>
                         </div>
                         <button className="btn btn-order" onClick={handleOrder} disabled={orderLoading}>
-                          {orderLoading ? 'Wird bestellt …' : 'Bestellung aufgeben'}
+                          {orderLoading ? t('ordering.ordering') : t('ordering.order_btn')}
                         </button>
                       </div>
                     )}
 
                     {orderConfirmation && (
                       <div className="order-confirm">
-                        <div className="order-confirm-title">Bestellung bestätigt</div>
-                        <div className="order-confirm-id">Bestellnummer: <strong>{orderConfirmation.order_id}</strong></div>
+                        <div className="order-confirm-title">{t('ordering.confirm_title')}</div>
+                        <div className="order-confirm-id">{t('ordering.confirm_id')} <strong>{orderConfirmation.order_id}</strong></div>
                         <ul className="order-items">
                           {orderConfirmation.ordered_meals.map(m => (
                             <li key={m.id}>
@@ -3888,7 +3879,7 @@ export default function App() {
                             </li>
                           ))}
                         </ul>
-                        <div className="order-total">Gesamt: {orderConfirmation.total_price_eur.toFixed(2)} EUR</div>
+                        <div className="order-total">{t('ordering.total_label')} {orderConfirmation.total_price_eur.toFixed(2)} EUR</div>
                       </div>
                     )}
                   </div>
